@@ -19,7 +19,7 @@ import org.softcaster.commons.types.DateParser;
 public abstract class Converter {
 
     public static Locale locale = Locale.US;
-    public static String patternDouble = "###,##0.00000";
+    public static String patternDouble = "###,##0.0000000";
 
     //
     // Conversione da string a valore

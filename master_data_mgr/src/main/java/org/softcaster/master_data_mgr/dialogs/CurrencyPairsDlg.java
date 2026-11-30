@@ -69,6 +69,7 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
         cbBcyYC = new javax.swing.JComboBox<>();
         jLabel13 = new javax.swing.JLabel();
         cbCcyYC = new javax.swing.JComboBox<>();
+        chkQuoteInverse = new javax.swing.JCheckBox();
         filler3 = new javax.swing.Box.Filler(new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 32767));
         btnPanel = new javax.swing.JPanel();
         btnSave = new javax.swing.JButton();
@@ -155,9 +156,20 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
         gridBagConstraints.weightx = 1.0;
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         additionalPanel.add(cbCcyYC, gridBagConstraints);
+
+        chkQuoteInverse.setText("Quoted as inverse (the provider quotes the direct pair, the price is 1 / direct)");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 4;
+        gridBagConstraints.gridwidth = 2;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        additionalPanel.add(chkQuoteInverse, gridBagConstraints);
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 5;
         gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
         gridBagConstraints.weighty = 1.0;
         additionalPanel.add(filler3, gridBagConstraints);
@@ -216,7 +228,7 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
 
         getContentPane().add(mainPanel, java.awt.BorderLayout.CENTER);
 
-        setBounds(0, 0, 606, 307);
+        setBounds(0, 0, 606, 345);
     }// </editor-fold>//GEN-END:initComponents
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
@@ -255,6 +267,7 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
     private javax.swing.JComboBox<YieldCurveEntity> cbBcyYC;
     private javax.swing.JComboBox<Currency> cbCcy;
     private javax.swing.JComboBox<YieldCurveEntity> cbCcyYC;
+    private javax.swing.JCheckBox chkQuoteInverse;
     private javax.swing.Box.Filler filler2;
     private javax.swing.Box.Filler filler3;
     private javax.swing.JLabel jLabel10;
@@ -277,6 +290,7 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
             cbBcyYC.setSelectedItem(yc);
             yc = masterDataFacade.getYieldCurveDAO().findByCode(bean.getForexMasterData().getCcyIrc());
             cbCcyYC.setSelectedItem(yc);
+            chkQuoteInverse.setSelected(bean.getForexMasterData().isQuoteInverse());
         }
     }
 
@@ -325,6 +339,7 @@ public class CurrencyPairsDlg extends javax.swing.JDialog {
             fmd.setCcy((Currency) cbCcy.getSelectedItem());
             fmd.setBcyIrc(((YieldCurveEntity) cbBcyYC.getSelectedItem()).getCode());
             fmd.setCcyIrc(((YieldCurveEntity) cbCcyYC.getSelectedItem()).getCode());
+            fmd.setQuoteInverse(chkQuoteInverse.isSelected());
             masterDataFacade.getForexMasterDataDAO().saveOrUpdate(fmd);
             return true;
         } catch (Exception ex) {

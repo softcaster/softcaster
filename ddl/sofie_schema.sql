@@ -1321,7 +1321,8 @@ CREATE TABLE public.forex_master_data (
     bcy integer NOT NULL,
     ccy integer NOT NULL,
     bcy_irc character varying(25) DEFAULT ''::character varying NOT NULL,
-    ccy_irc character varying(25) DEFAULT ''::character varying NOT NULL
+    ccy_irc character varying(25) DEFAULT ''::character varying NOT NULL,
+    quote_inverse boolean DEFAULT false NOT NULL
 );
 
 

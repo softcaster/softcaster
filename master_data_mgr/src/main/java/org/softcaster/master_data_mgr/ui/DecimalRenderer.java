@@ -14,7 +14,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 public class DecimalRenderer extends DefaultTableCellRenderer {
     // Stesso pattern di org.softcaster.commons.utils.Converter
-    private final DecimalFormat formatter = new DecimalFormat("###,##0.00000");
+    private final DecimalFormat formatter = new DecimalFormat("###,##0.0000000");
 
     public DecimalRenderer() {
         // Allineamento a destra

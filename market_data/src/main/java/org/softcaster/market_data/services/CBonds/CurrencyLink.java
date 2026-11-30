@@ -16,16 +16,17 @@ class CurrencyLink {
     public List<Link> getLinks(String key) {
         return mapLinks.get(key);
     }
-    
+
     public CurrencyLink() {
         addChfOis();
         addUsdOis();
         addEurOis();
-    }    
-    
+        addJpyOis();
+    }
+
     /**
-     * OIS CHF (Annual Money vs SARON). Id della pagina Cbonds, espliciti: il 40Y
-     * (217775) ripete il valore del 30Y e non si carica.
+     * OIS CHF (Annual Money vs SARON). Id della pagina Cbonds, espliciti: il
+     * 40Y (217775) ripete il valore del 30Y e non si carica.
      */
     private void addChfOis() {
         List<Link> links = new ArrayList<>();
@@ -61,10 +62,11 @@ class CurrencyLink {
         links.add(new Link("30Y", 217773));
         mapLinks.put("CHF", links);
     }
+
     /**
      * OIS USD (Annual Money vs SOFR). Cbonds non pubblica tutti i tenor: tra il
-     * 3M e il 3Y mancano (4M...2Y), la curva SOFR_OIS li completa con
-     * TERMSOFR (yield_curve.fill_curve). Id espliciti per i buchi.
+     * 3M e il 3Y mancano (4M...2Y), la curva SOFR_OIS li completa con TERMSOFR
+     * (yield_curve.fill_curve). Id espliciti per i buchi.
      */
     private void addUsdOis() {
         List<Link> links = new ArrayList<>();
@@ -93,8 +95,8 @@ class CurrencyLink {
     }
 
     /**
-     * OIS EUR (Annual Money vs ESTR): curva ESTR_OIS (provider_code EUR). 40Y, 50Y
-     * e 60Y sono quotazioni distinte, si caricano.
+     * OIS EUR (Annual Money vs ESTR): curva ESTR_OIS (provider_code EUR). 40Y,
+     * 50Y e 60Y sono quotazioni distinte, si caricano.
      */
     private void addEurOis() {
         List<Link> links = new ArrayList<>();
@@ -134,5 +136,40 @@ class CurrencyLink {
         links.add(new Link("50Y", 217641));
         links.add(new Link("60Y", 217643));
         mapLinks.put("EUR", links);
+    }
+
+    private void addJpyOis() {
+        List<Link> links = new ArrayList<>();
+        links.add(new Link("1W", 73673));
+        links.add(new Link("2W", 73675));
+        links.add(new Link("1M", 73677));
+        links.add(new Link("2M", 73679));
+        links.add(new Link("3M", 73681));
+        links.add(new Link("4M", 73683));
+        links.add(new Link("5M", 73685));
+        links.add(new Link("6M", 73687));
+        links.add(new Link("7M", 73689));
+        links.add(new Link("8M", 73691));
+        links.add(new Link("9M", 73693));
+        links.add(new Link("10M", 73695));
+        links.add(new Link("11M", 73697));
+        links.add(new Link("1Y", 73699));
+        links.add(new Link("2Y", 73707));
+        links.add(new Link("3Y", 73709));
+        links.add(new Link("4Y", 73711));
+        links.add(new Link("5Y", 73713));
+        links.add(new Link("6Y", 73715));
+        links.add(new Link("7Y", 73717));
+        links.add(new Link("8Y", 73719));
+        links.add(new Link("9Y", 73721));
+        links.add(new Link("10Y", 73723));
+        links.add(new Link("12Y", 73725));
+        links.add(new Link("15Y", 73727));
+        links.add(new Link("20Y", 73729));
+        links.add(new Link("25Y", 73731));
+        links.add(new Link("30Y", 73733));
+        links.add(new Link("35Y", 73735));
+        links.add(new Link("40Y", 73737));
+        mapLinks.put("JPY", links);
     }
 }

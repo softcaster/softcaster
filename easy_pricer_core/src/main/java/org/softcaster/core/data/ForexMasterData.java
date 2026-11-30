@@ -48,6 +48,33 @@ public class ForexMasterData extends MasterData {
     private String ccyIrc;
 
     /**
+     * Coppia quotata come inversa: il provider da' la coppia diretta
+     * (getDirectCode(), es. USDJPY per JPYUSD) e la quotazione e' il
+     * reciproco. Per i provider che non hanno la coppia inversa (Cnbc).
+     */
+    @Column(name = "quote_inverse", nullable = false)
+    private boolean quoteInverse;
+
+    public boolean isQuoteInverse() {
+        return quoteInverse;
+    }
+
+    public void setQuoteInverse(boolean quoteInverse) {
+        this.quoteInverse = quoteInverse;
+    }
+
+    /**
+     * Codice della coppia diretta (valuta quotata + valuta base, es. USDJPY
+     * per JPYUSD), da chiedere al provider se la coppia e' quotata come
+     * inversa.
+     *
+     * @return null se mancano le valute
+     */
+    public String getDirectCode() {
+        return bcy == null || ccy == null ? null : ccy.getIsoCode() + bcy.getIsoCode();
+    }
+
+    /**
      * @return the bcy
      */
     public Currency getBcy() {

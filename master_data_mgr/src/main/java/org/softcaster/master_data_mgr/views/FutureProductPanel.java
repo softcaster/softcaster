@@ -92,6 +92,8 @@ public class FutureProductPanel extends FndtAbstactPanel {
         FutureProductBean prototype = new FutureProductBean(null);
         FutureProductTableModel model = new FutureProductTableModel(prototype);
         productTable.setModel(model);
+        // 7 decimali come le dialog: il tick del 6J (0,0000005) col renderer di foundation (5) diventa 0
+        productTable.setDefaultRenderer(Double.class, new org.softcaster.master_data_mgr.ui.DecimalRenderer());
 
         // Popola il model
         refreshModel(model);

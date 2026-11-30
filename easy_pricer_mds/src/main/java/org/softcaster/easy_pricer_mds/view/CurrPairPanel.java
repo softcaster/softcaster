@@ -6,6 +6,7 @@ package org.softcaster.easy_pricer_mds.view;
 
 import java.awt.event.ActionEvent;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -15,6 +16,7 @@ import org.softcaster.commons.ui.ZebraTable;
 import org.softcaster.commons.ui.model.FndtTableModel;
 import org.softcaster.commons.ui.view.FndtAbstactPanel;
 import org.softcaster.commons.utils.LoggerMgr;
+import org.softcaster.core.data.ForexMasterData;
 import org.softcaster.core.data.InstrumentQuote;
 import org.softcaster.core.data.InstrumentQuoteDAO;
 import org.softcaster.easy_pricer_mds.MDSFacade;
@@ -118,6 +120,19 @@ public class CurrPairPanel extends FndtAbstactPanel {
         CurrencyPairBean prototype = new CurrencyPairBean(null);
         CurrPairTableModel model = new CurrPairTableModel(prototype);
         fxTable.setModel(model);
+        // 7 decimali: le coppie inverse (JPYUSD 0,0062661) col renderer di foundation (5) perdono cifre
+        fxTable.setDefaultRenderer(Double.class, new javax.swing.table.DefaultTableCellRenderer() {
+            private final java.text.DecimalFormat format = new java.text.DecimalFormat("###,##0.0000000");
+
+            {
+                setHorizontalAlignment(javax.swing.JLabel.RIGHT);
+            }
+
+            @Override
+            public void setValue(Object value) {
+                super.setValue(value instanceof Number ? format.format(value) : value);
+            }
+        });
 
         // Popola il model
         refreshModelFromDb(model);
@@ -283,11 +298,21 @@ public class CurrPairPanel extends FndtAbstactPanel {
         loadingDialog.setVisible(true);
     }
 
+    /**
+     * Quotazioni dai provider. Una coppia quotata come inversa
+     * (ForexMasterData.isQuoteInverse, es. JPYUSD) si chiede come coppia
+     * diretta (USDJPY) e si inverte: denaro = 1 / lettera, lettera = 1 / denaro.
+     */
     @Override
     protected void updateModel(FndtTableModel model) {
+        Map<String, ForexMasterData> pairs = new HashMap<>();
+        for (ForexMasterData fmd : mDSFacade.getForexMasterDataDAO().findAll()) {
+            pairs.put(fmd.getCode(), fmd);
+        }
+
         List<TokenItem> tokens = new ArrayList<>();
         for (CurrencyPairBean bean : forexBeanList) {
-            tokens.add(new TokenItem(bean.getInstrumentQuote().getCode(), bean.getInstrumentQuote().getProvider()));
+            tokens.add(new TokenItem(providerSymbol(bean, pairs), bean.getInstrumentQuote().getProvider()));
         }
 
         // Ricava i prezzi da provider
@@ -295,16 +320,36 @@ public class CurrPairPanel extends FndtAbstactPanel {
         Map<String, Node> nodes = providerService.getSpotPrices(tokens, org.softcaster.market_data.core.enums.Market.CURRENCIES);
 
         // Aggiorno dati in memoria
-        Node node = null;
         for (CurrencyPairBean bean : forexBeanList) {
-            node = nodes.get(bean.getInstrumentQuote().getCode());
-            if (node != null) {
+            Node node = nodes.get(providerSymbol(bean, pairs));
+            if (node == null) {
+                continue;
+            }
+            if (inverse(bean, pairs)) {
+                double bid = node.data().bid();
+                double ask = node.data().ask();
+                bean.setBid(ask > 0. ? 1. / ask : 0.);
+                bean.setAsk(bid > 0. ? 1. / bid : 0.);
+            } else {
                 bean.setAsk(node.data().ask());
                 bean.setBid(node.data().bid());
             }
         }
 
         model.setData(forexBeanList);
+    }
+
+    private static boolean inverse(CurrencyPairBean bean, Map<String, ForexMasterData> pairs) {
+        ForexMasterData fmd = pairs.get(bean.getInstrumentQuote().getCode());
+        return fmd != null && fmd.isQuoteInverse() && fmd.getDirectCode() != null;
+    }
+
+    /**
+     * Simbolo da chiedere al provider: la coppia diretta se quotata come inversa.
+     */
+    private static String providerSymbol(CurrencyPairBean bean, Map<String, ForexMasterData> pairs) {
+        return inverse(bean, pairs) ? pairs.get(bean.getInstrumentQuote().getCode()).getDirectCode()
+                : bean.getInstrumentQuote().getCode();
     }
 
     protected void refreshModelFromDb(FndtTableModel ftm) {
