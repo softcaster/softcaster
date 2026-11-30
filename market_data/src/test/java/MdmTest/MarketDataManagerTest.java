@@ -49,7 +49,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        testEurext();
+        // testEurext();
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
@@ -61,6 +61,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testCsv();
         // testBondBlox();
         // testCBonds();
+        testJPX();
     }
 
     private void testEurext() {
@@ -297,4 +298,16 @@ public class MarketDataManagerTest implements CommandLineRunner {
             }
         }
     }
+
+    private void testJPX() {
+
+        MarketDataManager mdm = factory.getInstance("JapanExchangeGroup");
+        if(mdm != null) {
+            Node node = mdm.getQuote("601.555", Market.FUTURES);
+            if(node != null) {
+                System.out.println(node.data().bid());
+            }
+        }
+
+     }
 }
