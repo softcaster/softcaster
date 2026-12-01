@@ -315,9 +315,11 @@ public class MarketDataManagerTest implements CommandLineRunner {
     private void testTmx() {
         MarketDataManager mdm = factory.getInstance("Tmx");
         if(mdm != null) {
-            Node node = mdm.getQuote("601.555", Market.FUTURES);
+            // USX@USX-20261218-12750
+            // LGB@LGBH27
+            Node node = mdm.getQuote("USX@USX-20261218-12750@P", Market.OPTIONS);
             if(node != null) {
-                System.out.println(node.data().bid());
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
             }
         }
     }

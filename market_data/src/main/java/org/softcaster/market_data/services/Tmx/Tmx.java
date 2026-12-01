@@ -14,15 +14,15 @@ import org.softcaster.market_data.core.enums.Market;
 public class Tmx implements MarketDataManager {
 
     TmxClient client;
-    
+
     public Tmx() {
         client = new TmxClient();
     }
-    
+
     @Override
     public Node getQuote(String ticker, Market market) {
         try {
-            return client.getQuote(ticker, Market.FUTURES);
+            return client.getQuote(ticker, market);
         } catch (IOException ex) {
             return null;
         }
@@ -44,5 +44,5 @@ public class Tmx implements MarketDataManager {
         markets.add(Market.FUTURES);
         markets.add(Market.OPTIONS);
         return markets;
-    }    
+    }
 }

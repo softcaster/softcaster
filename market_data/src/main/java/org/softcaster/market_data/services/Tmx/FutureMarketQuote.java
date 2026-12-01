@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class MarketQuote {
+public class FutureMarketQuote {
 
     private String symbol;
     private LocalDate expiryDate;
