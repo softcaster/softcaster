@@ -218,16 +218,21 @@ public class CBonds implements MarketDataManager {
         }
     }
 
+    // formati del campo datetime: gg/mm/aaaa (27/11/2026 00:00:00, quello attuale) o aaaa-mm-gg
+    private static final java.time.format.DateTimeFormatter DAY_FIRST = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     /**
-     * Data del valore dal campo datetime (inizia con aaaa-mm-gg); null se il
-     * formato non e' riconosciuto, e allora il controllo sulla data si salta.
+     * Data del valore dal campo datetime (inizia con gg/mm/aaaa o aaaa-mm-gg);
+     * null se il formato non e' riconosciuto, e allora il controllo sulla data
+     * si salta.
      */
     private static LocalDate valueDate(String datetime) {
         if (datetime == null || datetime.length() < 10) {
             return null;
         }
+        String day = datetime.substring(0, 10);
         try {
-            return LocalDate.parse(datetime.substring(0, 10));
+            return day.charAt(2) == '/' ? LocalDate.parse(day, DAY_FIRST) : LocalDate.parse(day);
         } catch (java.time.format.DateTimeParseException e) {
             LoggerMgr.logError("CBonds: unexpected datetime '" + datetime + "', value date not checked");
             return null;

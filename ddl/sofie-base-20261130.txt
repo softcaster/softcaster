@@ -1,0 +1,30 @@
+Base di test sofie-base-20261130.backup (pg_dump formato custom)
+
+Stato
+- nessun deal, posizione, evento, registrazione o chiusura (clean_txn.sql)
+- calendario: official_date = last_official_date = 2026-11-27, nessuna transazione
+- nuovo rispetto a sofie-base-20261127:
+    forex_master_data.quote_inverse: coppia quotata come inversa, il provider da' la coppia
+      diretta (USDJPY per JPYUSD) e la quotazione e' il reciproco (denaro = 1/lettera,
+      lettera = 1/denaro); JPYUSD e CHFUSD inverse, quotate da Cnbc
+    curva TONA_OIS (CBonds, JPY)
+    coppie EURJPY, USDJPY (dirette) e JPYUSD (inversa, curve TONA_OIS / SOFR_OIS)
+    testata future 6J (CME JPY/USD, contratto 12.500.000 JPY, tick 0,0000005, sottostante
+      JPYUSD) e scadenza 6JH7 (marzo 2027, quotazione 0,006323)
+    EURUSD-VOL al 2026-11-27 (griglia QuikStrike per delta), SX5E-VOL al 2026-11-27 (Eurex);
+      le rilevazioni precedenti in volatility_point_hist e volatility_forward_hist
+    spot aggiornati (Cnbc): EURUSD 1,0882, USDJPY 159,61, JPYUSD 0,0062653, USDCHF 0,8413,
+      CHFUSD 1,1886
+- invariati: z-spread ITA_SPREADED al 2026-11-25 (storico in yield_curve_spread_hist),
+  covered warrant BNP, indice SX5E e future/opzioni Eurex
+- da sistemare:
+    testata opzioni EUU agganciata al micro M6E con contract value 12.500: le opzioni EUU del
+      CME sono sul 6E standard (125.000 EUR)
+    scadenza FESX dicembre 2026 (id 111) con codice e ISIN DE0009652388, che e' l'ISIN del
+      prodotto FESX: quello della scadenza e' DE000F0GDJX7
+
+Schema e dati di sistema coincidono con sofie_schema.sql, sofie_lookup.sql e
+sofie_config.sql del 2026-11-30. Sostituisce sofie-base-20261127 (senza quote_inverse, JPY e 6J).
+
+Ripristino: ddl\restore_sofie_base.ps1 (usa l'ultimo sofie-base-*.backup)
+Una migrazione successiva va applicata dopo il ripristino, oppure va rifatto il backup.
