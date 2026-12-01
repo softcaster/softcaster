@@ -16,6 +16,7 @@ import org.softcaster.market_data.services.Ecb.Ecb;
 import org.softcaster.market_data.services.Eurext.Eurex;
 import org.softcaster.market_data.services.JPX.JapanExchangeGroup;
 import org.softcaster.market_data.services.MutuiIt.MutuiIt;
+import org.softcaster.market_data.services.Tmx.Tmx;
 import org.softcaster.market_data.services.Twelvedata.Twelvedata;
 import org.softcaster.market_data.services.cme.CmeGroup;
 import org.softcaster.market_data.services.cme.Csv.Csv;
@@ -106,5 +107,11 @@ public class MarketDataAutoConfiguration {
     public MarketDataManagerProvider japanExchangeGroupProvider() {
 
         return () -> new JapanExchangeGroup();
+    }
+    
+    @Bean(name = "TmxProvider")
+    public MarketDataManagerProvider tmxProvider() {
+
+        return () -> new Tmx();
     }
 }

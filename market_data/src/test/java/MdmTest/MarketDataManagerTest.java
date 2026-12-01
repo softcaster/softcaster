@@ -61,7 +61,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testCsv();
         // testBondBlox();
         // testCBonds();
-        testJPX();
+        // 
+        testTmx();
     }
 
     private void testEurext() {
@@ -310,4 +311,14 @@ public class MarketDataManagerTest implements CommandLineRunner {
         }
 
      }
+
+    private void testTmx() {
+        MarketDataManager mdm = factory.getInstance("Tmx");
+        if(mdm != null) {
+            Node node = mdm.getQuote("601.555", Market.FUTURES);
+            if(node != null) {
+                System.out.println(node.data().bid());
+            }
+        }
+    }
 }
