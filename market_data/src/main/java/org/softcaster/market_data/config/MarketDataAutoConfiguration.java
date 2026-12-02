@@ -10,6 +10,7 @@ import org.softcaster.market_data.core.MarketDataProviderService;
 import org.softcaster.market_data.services.BlueGammaOis.BlueGammaOis;
 import org.softcaster.market_data.services.Bondblox.BondBlox;
 import org.softcaster.market_data.services.BorsaItaliana.BorsaItaliana;
+import org.softcaster.market_data.services.BusinessInsider.BusinessInsider;
 import org.softcaster.market_data.services.CBonds.CBonds;
 import org.softcaster.market_data.services.Cnbc.Cnbc;
 import org.softcaster.market_data.services.Ecb.Ecb;
@@ -113,5 +114,11 @@ public class MarketDataAutoConfiguration {
     public MarketDataManagerProvider tmxProvider() {
 
         return () -> new Tmx();
+    }
+    
+    @Bean(name = "BusinessInsiderProvider")
+    public MarketDataManagerProvider businessInsiderProvider() {
+
+        return () -> new BusinessInsider();
     }
 }

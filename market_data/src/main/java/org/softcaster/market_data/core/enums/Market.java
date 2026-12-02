@@ -18,6 +18,7 @@ public enum Market implements IdentifiableEnum {
     COMMODITIES(5, "COMMODITIES", ""),
     RATES(6, "RATES", ""),
     OPTIONS(7, "OPTIONS", ""),
+    INDEXES(8, "INDEXES", ""),
     NONE(100, "NONE", "");
 
     private final int id;

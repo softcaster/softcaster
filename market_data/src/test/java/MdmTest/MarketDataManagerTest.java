@@ -13,6 +13,7 @@ import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.MarketDataManagerFactory;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
+import org.softcaster.market_data.services.BusinessInsider.BusinessInsider;
 import org.softcaster.market_data.services.Eurext.DeliverableBond;
 import org.softcaster.market_data.services.Eurext.EurexApiClient;
 import org.softcaster.market_data.services.Eurext.FutureContract;
@@ -61,8 +62,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testCsv();
         // testBondBlox();
         // testCBonds();
-        // 
-        testTmx();
+        //testTmx();
+        testBusinessInsider();
     }
 
     private void testEurext() {
@@ -303,22 +304,40 @@ public class MarketDataManagerTest implements CommandLineRunner {
     private void testJPX() {
 
         MarketDataManager mdm = factory.getInstance("JapanExchangeGroup");
-        if(mdm != null) {
+        if (mdm != null) {
             Node node = mdm.getQuote("601.555", Market.FUTURES);
-            if(node != null) {
+            if (node != null) {
                 System.out.println(node.data().bid());
             }
         }
 
-     }
+    }
 
     private void testTmx() {
         MarketDataManager mdm = factory.getInstance("Tmx");
-        if(mdm != null) {
+        if (mdm != null) {
             // USX@USX-20261218-12750
             // LGB@LGBH27
             Node node = mdm.getQuote("USX@USX-20261218-12750@P", Market.OPTIONS);
-            if(node != null) {
+            if (node != null) {
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+        }
+    }
+
+    private void testBusinessInsider() {
+        MarketDataManager mdm = factory.getInstance("BusinessInsider");
+        if (mdm != null && mdm instanceof BusinessInsider bi) {
+            Node node = bi.getQuote("CA135087ZS68", Market.BONDS);
+            if (node != null) {
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+            node = bi.getQuote("CHFUSD", Market.CURRENCIES);
+            if (node != null) {
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+            node = bi.getQuote("ftse_mib", Market.INDEXES);
+            if (node != null) {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
             }
         }
