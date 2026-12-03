@@ -16,6 +16,7 @@ import java.time.Duration;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.market_data.core.Data;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
@@ -32,45 +33,45 @@ public class BusinessInsiderClient {
         mapper = new ObjectMapper();
         mapper.registerModule(new JavaTimeModule());
         mapper.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+        // la ricerca puo' restituire altre categorie (stocks, funds...) oltre ai bond
+        mapper.configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     }
 
+    /**
+     * Quotazione dalla pagina del titolo, della coppia o dell'indice.
+     *
+     * @return null se la pagina non si trova o non ha un prezzo valido: chi
+     * salva le quotazioni lascia allora quella precedente (un prezzo 0
+     * sovrascriverebbe quella buona)
+     */
     public Node getQuote(String ticker, Market market) throws IOException, InterruptedException {
-        switch (market) {
-            case BONDS -> {
-                String url = getUrl(ticker);
-                double price = getPrice(url);
-                return new Node(ticker,
-                        null,
-                        null, // DaycountBasis
-                        null, // Compounding
-                        null, // CurveNodeType
-                        new Data(price, price));
-            }
-            case CURRENCIES -> {
-                String pairs = getCurrencyPair(ticker);
-                double price = getPrice(CURRENCIES_SEARCH + pairs);
-                return new Node(ticker,
-                        null,
-                        null, // DaycountBasis
-                        null, // Compounding
-                        null, // CurveNodeType
-                        new Data(price, price));
-            }
-            case INDEXES -> {
-                double price = getPrice(INDEXES_SEARCH + ticker);
-                return new Node(ticker,
-                        null,
-                        null, // DaycountBasis
-                        null, // Compounding
-                        null, // CurveNodeType
-                        new Data(price, price));
-            }
-            default -> {
-                return null;
-            }
+        String url = switch (market) {
+            case BONDS -> getUrl(ticker);
+            case CURRENCIES -> CURRENCIES_SEARCH + getCurrencyPair(ticker);
+            case INDEXES -> INDEXES_SEARCH + ticker;
+            default -> null;
+        };
+        if (url == null) {
+            return null;
         }
+        Double price = getPrice(url);
+        if (price == null) {
+            LoggerMgr.logError("BusinessInsider: no price for " + ticker + " at " + url);
+            return null;
+        }
+        return new Node(ticker,
+                null,
+                null, // DaycountBasis
+                null, // Compounding
+                null, // CurveNodeType
+                new Data(price, price));
     }
 
+    /**
+     * Pagina del bond dalla ricerca per ISIN: il primo risultato che riporta
+     * l'ISIN cercato (keywords o ids), null se non ce ne sono. Il primo
+     * risultato della ricerca non basta: potrebbe essere un altro titolo.
+     */
     private String getUrl(String ticker) throws IOException, InterruptedException {
 
         HttpClient client = HttpClient.newBuilder()
@@ -83,16 +84,35 @@ public class BusinessInsiderClient {
                 .build();
 
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-
-        BondRoot root = mapper.readValue(response.body(), BondRoot.class);
-        if (root != null) {
-            return root.bonds.get(0).url;
-        } else {
+        if (response.statusCode() != 200) {
+            LoggerMgr.logError("BusinessInsider: search of " + ticker + " returned HTTP " + response.statusCode());
             return null;
         }
+
+        BondRoot root = mapper.readValue(response.body(), BondRoot.class);
+        if (root == null || root.bonds == null) {
+            LoggerMgr.logError("BusinessInsider: " + ticker + " not found");
+            return null;
+        }
+        String isin = ticker.trim().toUpperCase();
+        for (Bond bond : root.bonds) {
+            if (bond != null && bond.url != null && (contains(bond.keywords, isin) || contains(bond.ids, isin))) {
+                return bond.url;
+            }
+        }
+        LoggerMgr.logError("BusinessInsider: no result of the search reports " + ticker);
+        return null;
     }
 
-    private double getPrice(String url) {
+    private static boolean contains(String field, String isin) {
+        return field != null && field.toUpperCase().contains(isin);
+    }
+
+    /**
+     * Prezzo corrente della pagina, null se manca, non e' un numero o non e'
+     * positivo.
+     */
+    private Double getPrice(String url) {
         try {
             // 1. Scarica e analizza la pagina HTML (impostando uno User-Agent per evitare blocchi)
             Document doc = Jsoup.connect(url)
@@ -103,17 +123,16 @@ public class BusinessInsiderClient {
             // 2. Seleziona lo span del prezzo corrente all'interno del div
             Element priceElement = doc.selectFirst("div.price-section__values span.price-section__current-value");
 
-            if (priceElement != null) {
-                String strPrice = priceElement.text(); // Es. "92.74" o "92.93"
-                return Double.parseDouble(strPrice.replace(",", ""));
-
-            } else {
-                return 0.;
+            if (priceElement == null) {
+                return null;
             }
+            String strPrice = priceElement.text(); // Es. "92.74" o "92.93"
+            double price = Double.parseDouble(strPrice.replace(",", ""));
+            return Double.isFinite(price) && price > 0. ? price : null;
 
         } catch (IOException | NumberFormatException e) {
-            System.err.println("Errore durante la connessione: " + e.getMessage());
-            return 0.;
+            LoggerMgr.logError("BusinessInsider: " + url + ": " + e.getMessage());
+            return null;
         }
     }
 

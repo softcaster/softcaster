@@ -81,23 +81,21 @@ public class TmxClient {
     private Node getOptionNode(String ticker, String type, List<OptionMarketQuote> quotes) {
         for (OptionMarketQuote quote : quotes) {
             if (quote.call.symbol.equals(ticker)) {
-                if (type.equals("C")) {
-                    return new Node(ticker,
+                return switch (type) {
+                    case "C" -> new Node(ticker,
                             null,
                             null, // DaycountBasis
                             null, // Compounding
                             null, // CurveNodeType
                             new Data(quote.call.bid_price, quote.call.ask_price));
-                } else if (type.equals("P")) {
-                    return new Node(ticker,
+                    case "P" -> new Node(ticker,
                             null,
                             null, // DaycountBasis
                             null, // Compounding
                             null, // CurveNodeType
                             new Data(quote.put.bid_price, quote.put.ask_price));
-                } else {
-                    return null;
-                }
+                    default -> null;
+                };
             }
         }
         return null;

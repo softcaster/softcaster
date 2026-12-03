@@ -13,7 +13,6 @@ import org.softcaster.market_data.core.Data;
 import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
-import static org.softcaster.market_data.core.enums.Market.CURRENCIES;
 
 public class Cnbc implements MarketDataManager {
 
@@ -82,7 +81,7 @@ public class Cnbc implements MarketDataManager {
         return switch (market) {
             case CURRENCIES -> getCurrencyQuote(ticker);
             case BONDS -> getBondQuote(ticker);
-            case EQUITIES -> getIndexQuote(ticker);
+            case INDEXES -> getIndexQuote(ticker);
             default -> null;
         };
     }
@@ -102,7 +101,7 @@ public class Cnbc implements MarketDataManager {
         List<Market> markets = new ArrayList<>();
         markets.add(Market.CURRENCIES);
         markets.add(Market.RATES);
-        markets.add(Market.EQUITIES);
+        markets.add(Market.INDEXES);
         return markets;
     }
 

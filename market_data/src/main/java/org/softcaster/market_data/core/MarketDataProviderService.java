@@ -26,7 +26,13 @@ public class MarketDataProviderService {
         for (TokenItem token : tokens) {
             mdm = factory.getInstance(token.provider());
             if (mdm != null) {
-                node = mdm.getQuote(token.symbol(), market);
+                // un titolo che fallisce resta senza quotazione, gli altri si scaricano
+                try {
+                    node = mdm.getQuote(token.symbol(), market);
+                } catch (RuntimeException ex) {
+                    org.softcaster.commons.utils.LoggerMgr.logError(token.provider() + " " + token.symbol() + ": " + ex);
+                    node = null;
+                }
                 if (node != null) {
                     nodes.put(token.symbol(), node);
                 }

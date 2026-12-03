@@ -7,8 +7,6 @@ package org.softcaster.market_data.services.BusinessInsider;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.Node;
@@ -24,10 +22,16 @@ public class BusinessInsider  implements MarketDataManager {
     
     @Override
     public Node getQuote(String ticker, Market market) {
+        // nessuna eccezione verso chi scarica: un titolo che fallisce non deve
+        // fermare lo scarico degli altri (MarketDataProviderService.getSpotPrices)
         try {
-            return client.getQuote(ticker,market);
-        } catch (IOException | InterruptedException ex) {
-            LoggerMgr.logError(ex.getLocalizedMessage());
+            return client.getQuote(ticker, market);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            LoggerMgr.logError("BusinessInsider " + ticker + ": interrupted");
+            return null;
+        } catch (IOException | RuntimeException ex) {
+            LoggerMgr.logError("BusinessInsider " + ticker + ": " + ex);
             return null;
         }
     }

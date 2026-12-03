@@ -28,3 +28,4 @@
 *.xlsx#
 /market_data/target/
 easy_pricer_mds/conf/params.xml
+ddl/restore_sofie_base.ps1

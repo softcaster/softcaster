@@ -452,7 +452,7 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.BATCH_VOL_IMPORT_CARD, volatilityImportPanel);
         // indici azionari: livello dell'indice (CNBC), future e opzioni (Eurex), stesso pannello parametrico
         JPanel indexPanel = new InstrumentQuotePanel(mDSFacade, "Equity Index Quotes", "IDX",
-                org.softcaster.market_data.core.enums.Market.EQUITIES);
+                org.softcaster.market_data.core.enums.Market.INDEXES);
         cardMap.put(AppCard.INDEX_CARD, indexPanel);
         JPanel indexFutPanel = new InstrumentQuotePanel(mDSFacade, "Index Future Quotes", "IXF",
                 org.softcaster.market_data.core.enums.Market.FUTURES);

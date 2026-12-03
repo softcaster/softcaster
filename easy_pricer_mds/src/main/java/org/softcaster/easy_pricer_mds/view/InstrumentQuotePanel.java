@@ -46,7 +46,7 @@ public class InstrumentQuotePanel extends FndtAbstactPanel {
      * @param mDSFacade
      * @param title titolo del pannello
      * @param assetClass asset class degli strumenti (IDX, IXF, IXO...)
-     * @param market mercato dei provider (EQUITIES, FUTURES, OPTIONS)
+     * @param market mercato dei provider (INDEXES, FUTURES, OPTIONS)
      */
     public InstrumentQuotePanel(MDSFacade mDSFacade, String title, String assetClass,
             org.softcaster.market_data.core.enums.Market market) {

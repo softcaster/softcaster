@@ -17,7 +17,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$bin = "E:\tools\PostgreSQL\17\bin"
+$bin = "c:\tools\PostgreSQL\18\bin"
 $env:PGPASSWORD = "sofie"
 
 if ($Backup -eq "") {
