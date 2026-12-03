@@ -51,9 +51,11 @@ public class BondForwardCalculator {
     private static final Logger log = LoggerFactory.getLogger(BondForwardCalculator.class);
 
     /**
-     * Convenzione repo EUR.
+     * Base del repo se la valuta non ne ha una: convenzione EUR. La base del
+     * repo e' quella del mercato monetario della valuta (currency.daycount:
+     * ACT/360 per EUR, USD, CHF; ACT/365 per CAD, GBP, JPY, AUD).
      */
-    private static final DaycountBasis REPO_DAYCOUNT = DaycountBasis.ACT_360;
+    private static final DaycountBasis DEFAULT_REPO_DAYCOUNT = DaycountBasis.ACT_360;
 
     private final BondFutureMasterDataDAO bondFutureMasterDataDAO;
     private final SecurityMasterDataDAO smdDAO;
@@ -100,7 +102,8 @@ public class BondForwardCalculator {
     }
 
     /**
-     * Input con un tasso repo singolo (DECIMALE, interesse semplice ACT/360),
+     * Input con un tasso repo singolo (DECIMALE, interesse semplice nella base
+     * del mercato monetario della valuta, currency.daycount),
      * trasformato in una curva a un nodo alla deliveryDate.
      *
      * @param futureIsin
@@ -126,7 +129,7 @@ public class BondForwardCalculator {
      * @param deliveryDate data valuta a termine
      * @param cleanPrice prezzo secco a pronti; null o <= 0 = quotazione in anagrafica
      * @param repoCurveCode curva repo; se vuota si usa repoRate
-     * @param repoRate tasso repo (DECIMALE, interesse semplice ACT/360)
+     * @param repoRate tasso repo (DECIMALE, interesse semplice nella base della valuta)
      * @return
      */
     public XRBForwardInput getSingleBondForwardInput(String isin, LocalDate officialDate, LocalDate deliveryDate,
@@ -161,7 +164,7 @@ public class BondForwardCalculator {
             throw new IllegalArgumentException("Data a termine " + deliveryDate + " non successiva al regolamento a pronti "
                     + valuationDate + " per " + isin);
         }
-        Basket basket = new Basket(smd.getCurrency(), valuationDate, deliveryDate,
+        Basket basket = new Basket(smd.getCurrency(), valuationDate, deliveryDate, repoDaycount(smd.getCurrency()),
                 List.of(new DeliverableBond(smd.getIsin(), schedule, spot, 1.0)));
 
         DiscountCurve repoCurve;
@@ -224,7 +227,14 @@ public class BondForwardCalculator {
      * Paniere e date, indipendenti dalla curva.
      */
     private record Basket(org.softcaster.core.data.Currency currency, LocalDate valuationDate, LocalDate deliveryDate,
-            List<DeliverableBond> deliverables) {
+            DaycountBasis repoDaycount, List<DeliverableBond> deliverables) {
+    }
+
+    /**
+     * Base del repo: quella del mercato monetario della valuta.
+     */
+    private static DaycountBasis repoDaycount(org.softcaster.core.data.Currency currency) {
+        return currency == null || currency.getDaycount() == null ? DEFAULT_REPO_DAYCOUNT : currency.getDaycount();
     }
 
     private Basket loadBasket(String futureIsin, LocalDate officialDate) {
@@ -280,16 +290,23 @@ public class BondForwardCalculator {
 
         // regolamento a pronti: oggi + giorni di regolamento dei titoli (T+2 per i BTP)
         LocalDate valuationDate = calendar.getNextBusinessDate(officialDate, settlementDays);
-        // il MBTP liquida sul prezzo del CTD rilevato all'expiry: la sua data valuta e' expiry + T+2
-        LocalDate deliveryDate = calendar.getNextBusinessDate(expiryDate, settlementDays);
+        // consegna: quella della scadenza se indicata (CGB: il venditore consegna in un giorno del
+        // mese a sua scelta, di norma l'ultimo lavorativo con carry positivo); altrimenti expiry +
+        // giorni di regolamento (il MBTP liquida sul prezzo del CTD rilevato all'expiry)
+        LocalDate deliveryDate = bfmd.getDeliveryLocalDate() != null ? bfmd.getDeliveryLocalDate()
+                : calendar.getNextBusinessDate(expiryDate, settlementDays);
+        if (deliveryDate.isBefore(expiryDate)) {
+            throw new IllegalArgumentException("Consegna " + deliveryDate + " precedente all'ultimo giorno di negoziazione "
+                    + expiryDate + " per " + bfmd.getCode());
+        }
 
-        return new Basket(bfmd.getCurrency(), valuationDate, deliveryDate, deliverables);
+        return new Basket(bfmd.getCurrency(), valuationDate, deliveryDate, repoDaycount(bfmd.getCurrency()), deliverables);
     }
 
     private static XRBForwardInput toInput(String futureIsin, Basket b, DiscountCurve repoCurve,
             Double quotedFuturePrice) {
         return new XRBForwardInput(futureIsin, b.valuationDate(), b.deliveryDate(),
-                repoCurve, REPO_DAYCOUNT, b.deliverables(), quotedFuturePrice);
+                repoCurve, b.repoDaycount(), b.deliverables(), quotedFuturePrice);
     }
 
     /**
@@ -300,7 +317,7 @@ public class BondForwardCalculator {
      * differenza trascurabile rispetto all'interesse semplice).
      */
     private static DiscountCurve singleRateCurve(double repoRate, Basket b) {
-        double tau = YieldCurve.yearFraction(b.valuationDate(), b.deliveryDate(), REPO_DAYCOUNT);
+        double tau = YieldCurve.yearFraction(b.valuationDate(), b.deliveryDate(), b.repoDaycount());
         double df = YieldCurve.discountFactorFromRate(repoRate, tau, Compounding.SIMPLE);
         int days = (int) ChronoUnit.DAYS.between(b.valuationDate(), b.deliveryDate());
         // ADATTARE se YieldCurve richiede un tipo Currency diverso dall'entity di anagrafica

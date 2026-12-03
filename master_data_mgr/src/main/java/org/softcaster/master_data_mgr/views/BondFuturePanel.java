@@ -130,7 +130,7 @@ public class BondFuturePanel extends AbstactMDPanel {
             FutBondBean bean = model.getElementAt(modelRow);
 
             BondFutureDlg dialog = new BondFutureDlg(parentFrame, true, bean, masterDataFacade);
-            dialog.setSize(600, 300);
+            dialog.setSize(600, 400);
             // Centra la dialog rispetto al pannello
             dialog.setLocationRelativeTo(this);
             dialog.setVisible(true);

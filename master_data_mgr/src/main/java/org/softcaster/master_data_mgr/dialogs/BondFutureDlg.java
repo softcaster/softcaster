@@ -81,6 +81,8 @@ public class BondFutureDlg extends javax.swing.JDialog {
         txtExpiryDate = new javax.swing.JTextField();
         jLabel8 = new javax.swing.JLabel();
         txtLastTradingDate = new javax.swing.JTextField();
+        jLabel13 = new javax.swing.JLabel();
+        txtDeliveryDate = new javax.swing.JTextField();
         filler1 = new javax.swing.Box.Filler(new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0));
         additionalPanel = new javax.swing.JPanel();
         jLabel9 = new javax.swing.JLabel();
@@ -314,9 +316,34 @@ public class BondFutureDlg extends javax.swing.JDialog {
         gridBagConstraints.weightx = 1.0;
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         fieldPanel.add(txtLastTradingDate, gridBagConstraints);
+
+        jLabel13.setText("Delivery Date (optional)");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 8;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 0.5;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        fieldPanel.add(jLabel13, gridBagConstraints);
+
+        txtDeliveryDate.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
+        txtDeliveryDate.addFocusListener(new java.awt.event.FocusAdapter() {
+            public void focusLost(java.awt.event.FocusEvent evt) {
+                txtDeliveryDateFocusLost(evt);
+            }
+        });
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 9;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        fieldPanel.add(txtDeliveryDate, gridBagConstraints);
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 0;
+        gridBagConstraints.gridy = 10;
         gridBagConstraints.fill = java.awt.GridBagConstraints.VERTICAL;
         gridBagConstraints.weighty = 1.0;
         fieldPanel.add(filler1, gridBagConstraints);
@@ -494,6 +521,13 @@ public class BondFutureDlg extends javax.swing.JDialog {
         MDDialogHelper.textFieldDateFocusLost(txtLastTradingDate);
     }//GEN-LAST:event_txtLastTradingDateFocusLost
 
+    private void txtDeliveryDateFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtDeliveryDateFocusLost
+        // facoltativa: vuota = ultimo giorno di negoziazione + giorni di regolamento dei titoli
+        if (!txtDeliveryDate.getText().isBlank()) {
+            MDDialogHelper.textFieldDateFocusLost(txtDeliveryDate);
+        }
+    }//GEN-LAST:event_txtDeliveryDateFocusLost
+
     private void cbProductActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cbProductActionPerformed
         showProduct();
     }//GEN-LAST:event_cbProductActionPerformed
@@ -515,6 +549,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
     private javax.swing.JLabel jLabel10;
     private javax.swing.JLabel jLabel11;
     private javax.swing.JLabel jLabel12;
+    private javax.swing.JLabel jLabel13;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
@@ -526,6 +561,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
     private javax.swing.JPanel mainPanel;
     private javax.swing.JTabbedPane tabbedPane;
     private javax.swing.JTextField txtContractValue;
+    private javax.swing.JTextField txtDeliveryDate;
     private javax.swing.JTextField txtDescription;
     private javax.swing.JTextField txtExpiryDate;
     private javax.swing.JTextField txtInitMargin;
@@ -550,6 +586,8 @@ public class BondFutureDlg extends javax.swing.JDialog {
             txtIssueDate.setText(new Date(bean.getBondFutureMasterData().getIssueDate()).toString());
             txtExpiryDate.setText(new Date(bean.getBondFutureMasterData().getMaturityDate()).toString());
             txtLastTradingDate.setText(new Date(bean.getBondFutureMasterData().getLastTradingDate()).toString());
+            txtDeliveryDate.setText(bean.getBondFutureMasterData().getDeliveryLocalDate() == null ? ""
+                    : new Date(java.sql.Date.valueOf(bean.getBondFutureMasterData().getDeliveryLocalDate())).toString());
             FutureProductHelper.selectById(cbProduct, bean.getBondFutureMasterData().getProduct().getIdFutureProduct(),
                     BondFutureProduct::getIdFutureProduct);
         }
@@ -630,6 +668,11 @@ public class BondFutureDlg extends javax.swing.JDialog {
             return false;
         }
 
+        // consegna (facoltativa) non prima dell'ultimo giorno di negoziazione
+        if (!txtDeliveryDate.getText().isBlank() && lastTradingDate.isGreaterThan(new Date(txtDeliveryDate.getText()))) {
+            return false;
+        }
+
         return true;
     }
 
@@ -646,6 +689,8 @@ public class BondFutureDlg extends javax.swing.JDialog {
             bfmd.setIssueDate(new Date(txtIssueDate.getText()).sqlDate());
             bfmd.setMaturityDate(new Date(txtExpiryDate.getText()).sqlDate());
             bfmd.setLastTradingLocalDate(new Date(txtLastTradingDate.getText()).sqlDate().toLocalDate());
+            // consegna: vuota per i future che liquidano all'expiry (MBTP), data scelta per il CGB
+            bfmd.setDeliveryDate(txtDeliveryDate.getText().isBlank() ? null : new Date(txtDeliveryDate.getText()).sqlDate());
             // valuta, asset class, business days e multiplier vengono dalla testata
             BondFutureProduct product = (BondFutureProduct) cbProduct.getSelectedItem();
             bfmd.setProduct(product);
