@@ -246,7 +246,7 @@ CREATE TABLE public.accounting_event_mtm (
     event_id integer NOT NULL,
     valuation_date date NOT NULL,
     market_price numeric(28,10) NOT NULL,
-    accounting_nominal numeric(28,10) CONSTRAINT accounting_event_mtm_net_quantity_not_null NOT NULL,
+    accounting_nominal numeric(28,10) NOT NULL,
     average_price numeric(28,10) NOT NULL,
     realized_pnl numeric(28,10) NOT NULL,
     unrealized_pnl numeric(28,10) NOT NULL
@@ -375,7 +375,7 @@ CREATE TABLE public.accumulator_master_data (
     daily_quantity numeric(28,10) NOT NULL,
     first_fixing_date date NOT NULL,
     last_fixing_date date NOT NULL,
-    guaranteed_periods integer DEFAULT 0 CONSTRAINT accumulator_master_data_guaranteed_fixings_not_null NOT NULL,
+    guaranteed_periods integer DEFAULT 0 NOT NULL,
     ko_accrual boolean DEFAULT false NOT NULL,
     fixing_time time without time zone,
     fixing_time_zone character varying(64),

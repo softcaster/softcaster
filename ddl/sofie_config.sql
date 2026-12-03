@@ -29,6 +29,7 @@ SET row_security = off;
 
 INSERT INTO public.calendar (id_calendar, code, description) VALUES (1, 'EUR', 'Euro Area Calendar');
 INSERT INTO public.calendar (id_calendar, code, description) VALUES (2, 'USD', 'Usd Area Calendar');
+INSERT INTO public.calendar (id_calendar, code, description) VALUES (3, 'CAD', 'Cad Area Calendar');
 
 
 --
@@ -39,9 +40,9 @@ INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency
 INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (2, 2, 2, 'USD', 840, 'USD', 2, 0, 1, 2, 2);
 INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (3, 1, 2, 'GBP', 826, 'GBP', 2, 0, 1, 2, 2);
 INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (4, 1, 2, 'CHF', 576, 'CHF', 2, 0, 1, 2, 2);
-INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (5, 2, 2, 'CAD', 124, 'CAD', 2, 0, 1, 2, 2);
 INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (6, 2, 2, 'AUD', 36, 'AUD', 2, 0, 1, 2, 2);
 INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (7, 2, 2, 'JPY', 392, 'JPY', 2, 0, 1, 2, 0);
+INSERT INTO public.currency (id_currency, calendar, daycount, iso_code, currency_numeric_code, description, minor_unit, system_curr, physical_curr, business_days, decimal_places) VALUES (5, 3, 3, 'CAD', 124, 'CAD', 2, 0, 1, 2, 2);
 
 
 --
@@ -824,6 +825,18 @@ INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, de
 INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (17, 2, 26, 11, 'Thanksgiving');
 INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (18, 2, 25, 12, 'Christmas Day');
 INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (1, 1, 1, 1, 'New Year Day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (22, 3, 1, 1, 'New year''s day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (23, 3, 16, 2, 'Family day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (24, 3, 3, 4, 'Good friday');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (25, 3, 18, 5, 'Victoria day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (26, 3, 1, 7, 'Canada day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (27, 3, 3, 8, 'Civic holiday');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (28, 3, 7, 9, 'Labour day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (29, 3, 30, 9, 'National day for truth and reconciliation');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (30, 3, 12, 10, 'Thanksgiving day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (31, 3, 11, 11, 'Remembrance day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (32, 3, 25, 12, 'Christmas day');
+INSERT INTO public.holiday (id_holiday, calendar, holiday_day, holiday_month, description) VALUES (33, 3, 28, 12, 'Boxing day (observed)');
 
 
 --
@@ -842,7 +855,7 @@ INSERT INTO public.position_master_data (id_position, currency, code, descriptio
 -- Data for Name: system_business_calendar; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public.system_business_calendar (sbc_id, description, calendar, status, official_date, next_business_date, version, updated_at, currency, last_official_date) VALUES (1, 'SO.FI.E Buiness Calendar', 1, 1, '2026-11-27', NULL, 15, '2026-11-08 16:36:02.377716', 1, '2026-11-27');
+INSERT INTO public.system_business_calendar (sbc_id, description, calendar, status, official_date, next_business_date, version, updated_at, currency, last_official_date) VALUES (1, 'SO.FI.E Buiness Calendar', 1, 1, '2026-12-03', NULL, 15, '2026-11-08 16:36:02.377716', 1, '2026-12-03');
 
 
 --
@@ -870,7 +883,7 @@ SELECT pg_catalog.setval('public.asset_class_script_mapping_s', 22, true);
 -- Name: calendar_s; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.calendar_s', 2, true);
+SELECT pg_catalog.setval('public.calendar_s', 3, true);
 
 
 --
@@ -926,7 +939,7 @@ SELECT pg_catalog.setval('public.gl_accounts_s', 118, true);
 -- Name: holiday_s; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.holiday_s', 21, true);
+SELECT pg_catalog.setval('public.holiday_s', 33, true);
 
 
 --
