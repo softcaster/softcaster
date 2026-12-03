@@ -27,11 +27,11 @@ public class Calendar implements HolidayCalendar {
             throw new IllegalArgumentException("Currency list cannot be null or empty");
         }
 
-        // Raggruppa tutte le festività eliminando i duplicati basandosi su giorno e mese
+        // Raggruppa tutte le festività eliminando i duplicati per giorno, mese e anno (null = ogni anno)
         this.holidays = currencies.stream()
                 .filter(currency -> currency.getCalendar() != null)
                 .flatMap(currency -> currency.getCalendar().getHolidays().stream())
-                .filter(distinctByDayAndMonth(h -> h.getHolidayDay() + "-" + h.getHolidayMonth()))
+                .filter(distinctByDayAndMonth(h -> h.getHolidayDay() + "-" + h.getHolidayMonth() + "-" + h.getHolidayYear()))
                 .collect(Collectors.toSet());
     }
 
@@ -55,13 +55,8 @@ public class Calendar implements HolidayCalendar {
             return false;
         }
 
-        // Per evitare che il confronto fallisca tra anni diversi,
-        // dobbiamo verificare anche l'anno se l'entità Holiday supporta l'anno (festività mobili),
-        // oppure gestire il match corretto.
-        return holidays.stream().anyMatch(holiday
-                -> holiday.getHolidayDay() == date.getDayOfMonth()
-                && holiday.getHolidayMonth() == date.getMonthValue()
-        );
+        // giorno e mese, e anno per le festività che ne hanno uno (feste mobili, spostamenti)
+        return holidays.stream().anyMatch(holiday -> holiday.isOn(date));
     }
 
     // Verifica se è un giorno lavorativo (Sabato, Domenica e Festività sono ESCLUSI)

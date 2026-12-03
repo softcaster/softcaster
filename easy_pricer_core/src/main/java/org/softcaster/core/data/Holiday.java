@@ -31,6 +31,14 @@ public class Holiday implements Serializable {
     @Column(name = "holiday_month")
     private Short holidayMonth;
 
+    /**
+     * Anno della festivita': null = ogni anno (date fisse che non si spostano,
+     * es. 25/12 TARGET); valorizzato = solo in quell'anno (feste mobili e
+     * festivita' spostate dal fine settimana).
+     */
+    @Column(name = "holiday_year")
+    private Short holidayYear;
+
     @Column(name = "description")
     private String description;
 
@@ -58,6 +66,25 @@ public class Holiday implements Serializable {
         this.holidayMonth = holidayMonth;
     }
 
+    public Short getHolidayYear() {
+        return holidayYear;
+    }
+
+    public void setHolidayYear(Short holidayYear) {
+        this.holidayYear = holidayYear;
+    }
+
+    /**
+     * true se la festivita' cade in date: stesso giorno e mese, e stesso anno
+     * se la festivita' ne ha uno.
+     */
+    public boolean isOn(java.time.LocalDate date) {
+        return date != null && holidayDay != null && holidayMonth != null
+                && holidayDay == date.getDayOfMonth()
+                && holidayMonth == date.getMonthValue()
+                && (holidayYear == null || holidayYear == date.getYear());
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -68,12 +95,13 @@ public class Holiday implements Serializable {
         }
         return Objects.equals(calendar, h.calendar)
                 && Objects.equals(holidayDay, h.holidayDay)
-                && Objects.equals(holidayMonth, h.holidayMonth);
+                && Objects.equals(holidayMonth, h.holidayMonth)
+                && Objects.equals(holidayYear, h.holidayYear);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(calendar, holidayDay, holidayMonth);
+        return Objects.hash(calendar, holidayDay, holidayMonth, holidayYear);
     }
 
     /**

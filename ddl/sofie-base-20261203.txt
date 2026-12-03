@@ -1,0 +1,33 @@
+Base di test sofie-base-20261203.backup (pg_dump formato custom)
+
+Stato
+- nessun deal, posizione, evento, registrazione o chiusura (clean_txn.sql)
+- calendario: official_date = last_official_date = 2026-12-03, nessuna transazione
+- nuovo rispetto a sofie-base-20261130:
+    festivita' con anno (holiday.holiday_year, NULL = ogni anno): EUR, USD e CAD dal 2026 al
+      2030 calcolate con le regole (ddl\gen_holidays.ps1, da rilanciare per gli anni successivi)
+    calendario CAD (Toronto, mercato obbligazionario): valuta CAD e curva CORRA_OIS collegate;
+      valuta CAD con base del mercato monetario ACT_365 (usata come base del repo)
+    curva CORRA_OIS (CBonds, 15 nodi); TONA_OIS con i nodi (30)
+    future CGB (Montreal Exchange, 100.000 CAD) e scadenza CGBH27: ultimo giorno 19/03/2027,
+      consegna 31/03/2027, quotazione 116,74 (Tmx); paniere di 4 titoli di Stato canadesi
+      CA135087S620, T537, U287 (3,25%) e U931 (3,50%) con quotazioni BusinessInsider;
+      CTD S620, prezzo teorico 116,738 con CORRA_OIS
+    future 6J con sottostante JPYUSD (coppia inversa, quotazione 1 / USDJPY da Cnbc)
+    z-spread ITA_SPREADED al 2026-12-03
+- attenzione: le superfici SX5E-VOL e EURUSD-VOL sono al 2026-11-27, oltre i 5 giorni di
+  max_age_days alla data ufficiale: il pricing delle opzioni le rifiuta finche' non si
+  reimportano
+- da sistemare:
+    6JH7 con consegna 15/03/2027 (e' l'ultimo giorno di negoziazione; la consegna CME e' il 17/03)
+    testata opzioni EUU agganciata al micro M6E con contract value 12.500 (le EUU del CME sono
+      sul 6E da 125.000 EUR)
+    scadenza FESX dicembre 2026 (id 111) con codice e ISIN DE0009652388, che e' l'ISIN del
+      prodotto FESX: quello della scadenza e' DE000F0GDJX7
+
+Schema e dati di sistema coincidono con sofie_schema.sql, sofie_lookup.sql e
+sofie_config.sql del 2026-12-03. Sostituisce sofie-base-20261130 (festivita' senza anno, senza
+CAD e CGB). Il codice da questa versione in poi richiede questa base (holiday_year).
+
+Ripristino: ddl\restore_sofie_base.ps1 (usa l'ultimo sofie-base-*.backup)
+Una migrazione successiva va applicata dopo il ripristino, oppure va rifatto il backup.

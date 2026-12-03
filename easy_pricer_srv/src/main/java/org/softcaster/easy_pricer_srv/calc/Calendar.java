@@ -26,8 +26,7 @@ public class Calendar implements HolidayCalendar {
     public boolean isHoliday(LocalDate date) {
 
         for (Holiday holiday : holidays) {
-            if (holiday.getHolidayDay() == date.getDayOfMonth()
-                    && holiday.getHolidayMonth() == date.getMonthValue()) {
+            if (holiday.isOn(date)) {
                 return true;
             }
         }

@@ -1582,7 +1582,9 @@ CREATE TABLE public.holiday (
     calendar integer NOT NULL,
     holiday_day smallint NOT NULL,
     holiday_month smallint NOT NULL,
-    description character varying(50) DEFAULT ''::character varying NOT NULL
+    description character varying(50) DEFAULT ''::character varying NOT NULL,
+    holiday_year smallint,
+    CONSTRAINT ck_holiday_date CHECK ((((holiday_month >= 1) AND (holiday_month <= 12)) AND ((holiday_day >= 1) AND (holiday_day <= 31)) AND ((holiday_year IS NULL) OR ((holiday_year >= 1900) AND (holiday_year <= 2999)))))
 );
 
 
@@ -4452,6 +4454,14 @@ ALTER TABLE ONLY public.granular_curve_point
 
 ALTER TABLE ONLY public.guarantee_type
     ADD CONSTRAINT uq_guarantee_type_code UNIQUE (code);
+
+
+--
+-- Name: holiday uq_holiday; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.holiday
+    ADD CONSTRAINT uq_holiday UNIQUE NULLS NOT DISTINCT (calendar, holiday_year, holiday_month, holiday_day);
 
 
 --

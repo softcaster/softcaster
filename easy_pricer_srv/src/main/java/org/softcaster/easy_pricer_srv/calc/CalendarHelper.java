@@ -16,9 +16,13 @@ import org.softcaster.core.data.Holiday;
 public class CalendarHelper {
 
     private static boolean isHoliday(org.softcaster.commons.types.Date _date, Calendar calendar) {
+        if (_date.isWeekEnd()) {
+            return true;
+        }
+        java.time.LocalDate date = _date.sqlDate().toLocalDate();
         Set<Holiday> holidays = calendar.getHolidays();
         for (Holiday holiday : holidays) {
-            if ((holiday.getHolidayDay() == _date.getDay() && holiday.getHolidayMonth() == _date.getMonth()) || _date.isWeekEnd()) {
+            if (holiday.isOn(date)) {
                 return true;
             }
         }
