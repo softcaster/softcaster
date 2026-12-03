@@ -22,6 +22,7 @@ class CurrencyLink {
         addUsdOis();
         addEurOis();
         addJpyOis();
+        addCadOis();
     }
 
     /**
@@ -171,5 +172,26 @@ class CurrencyLink {
         links.add(new Link("35Y", 73735));
         links.add(new Link("40Y", 73737));
         mapLinks.put("JPY", links);
+    }
+
+    private void addCadOis() {
+        List<Link> links = new ArrayList<>();
+        links.add(new Link("1W", 218385));
+        links.add(new Link("1M", 218387));
+        links.add(new Link("3M", 218389));
+        links.add(new Link("18M", 218391));
+        links.add(new Link("2Y", 218393));
+        links.add(new Link("3Y", 218395));
+        links.add(new Link("4Y", 218397));
+        links.add(new Link("5Y", 218399));
+        links.add(new Link("7Y", 218401));
+        links.add(new Link("10Y", 218403));
+        links.add(new Link("12Y", 218405));
+        links.add(new Link("15Y", 218407));
+        links.add(new Link("20Y", 218409));
+        links.add(new Link("25Y", 218411));
+        links.add(new Link("30Y", 218413));
+        links.add(new Link("40Y", 218415));
+        mapLinks.put("CAD", links);
     }
 }
