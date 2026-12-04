@@ -2,7 +2,7 @@ Base di test sofie-base-20261204.backup (pg_dump formato custom)
 
 Stato
 - nessun deal, posizione, evento, registrazione o chiusura (clean_txn.sql)
-- calendario: official_date = last_official_date = 2026-12-03, nessuna transazione
+- calendario: official_date = last_official_date = 2026-12-04, nessuna transazione
 - nuovo rispetto a sofie-base-20261130:
     festivita' con anno (holiday.holiday_year): date fisse senza anno (valgono ogni anno), feste
       mobili e recuperi (observed) delle date fisse cadute nel fine settimana per anno, EUR, USD e
@@ -14,21 +14,22 @@ Stato
       consegna 31/03/2027, quotazione 116,74 (Tmx); paniere di 4 titoli di Stato canadesi
       CA135087S620, T537, U287 (3,25%) e U931 (3,50%) con quotazioni BusinessInsider;
       CTD S620, prezzo teorico 116,738 con CORRA_OIS
-    future 6J con sottostante JPYUSD (coppia inversa, quotazione 1 / USDJPY da Cnbc)
+    future 6J con sottostante JPYUSD (coppia inversa, quotazione 1 / USDJPY da Cnbc);
+      6JH7 con consegna 17/03/2027
+    future standard 6E (CME Euro FX, 125.000 EUR, tick 0,00005) con 6EZ6 (consegna 16/12/2026)
+      e 6EH7 (consegna 17/03/2027), quotazioni CmeGroup 58@6EZ6 / 58@6EH7; margini 10.000
+      provvisori (10 volte il micro), da allineare ai margini CME
+    opzioni EUU sul 6E con contract value 125.000 (prima sul micro M6E da 12.500); la serie
+      EUUZ6_C10975 (scadenza 04/12/2026) ha come sottostante 6EZ6
+    M6EH7 con consegna 17/03/2027
+    scadenza FESX dicembre 2026 (id 111): codice FESXZ6, ISIN DE000F0GDJX7
+    superfici EURUSD-VOL al 2026-12-04 (griglia QuikStrike, Volatility Import + Update) e
+      SX5E-VOL al 2026-12-03 (settlement Eurex), max_age_days 5
     z-spread ITA_SPREADED al 2026-12-03
-- attenzione: le superfici SX5E-VOL e EURUSD-VOL sono al 2026-11-27, oltre i 5 giorni di
-  max_age_days alla data ufficiale: il pricing delle opzioni le rifiuta finche' non si
-  reimportano
-- da sistemare:
-    6JH7 con consegna 15/03/2027 (e' l'ultimo giorno di negoziazione; la consegna CME e' il 17/03)
-    testata opzioni EUU agganciata al micro M6E con contract value 12.500 (le EUU del CME sono
-      sul 6E da 125.000 EUR)
-    scadenza FESX dicembre 2026 (id 111) con codice e ISIN DE0009652388, che e' l'ISIN del
-      prodotto FESX: quello della scadenza e' DE000F0GDJX7
 
 Schema e dati di sistema coincidono con sofie_schema.sql, sofie_lookup.sql e
-sofie_config.sql del 2026-12-04. Sostituisce sofie-base-20261203 (stessi dati, ma festivita' con anno
-anche sulle date fisse: 133 righe invece di 106, stessi giorni lavorativi). Il codice da questa versione in poi richiede questa base (holiday_year).
+sofie_config.sql del 2026-12-04. Sostituisce sofie-base-20261203. Il codice da questa versione
+in poi richiede questa base (holiday_year).
 
 Ripristino: ddl\restore_sofie_base.ps1 (usa l'ultimo sofie-base-*.backup)
 Una migrazione successiva va applicata dopo il ripristino, oppure va rifatto il backup.

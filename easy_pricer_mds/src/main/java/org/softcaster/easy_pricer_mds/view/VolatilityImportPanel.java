@@ -33,10 +33,62 @@ public final class VolatilityImportPanel extends FndtAbstactPanel {
      * @param mDSFacade
      */
     public VolatilityImportPanel(MDSFacade mDSFacade) {
+        this.mDSFacade = mDSFacade;
         initComponents();
         messageList.setModel(listModel);
         messageList.setBorder(new EmptyBorder(10, 15, 10, 15));
-        appendMessage("Volatily Import ready...");
+        buildImportForm();
+        appendMessage("Choose the surface and the reference date, then Refresh to convert " + gridFile()
+                + " into SURFACE_yyyymmdd.csv for Volatility Update");
+    }
+
+    private final MDSFacade mDSFacade;
+    private static final java.time.format.DateTimeFormatter DATE_FORMAT = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private final javax.swing.JComboBox<String> cbSurface = new javax.swing.JComboBox<>();
+    private final javax.swing.JTextField txtReferenceDate = new javax.swing.JTextField(10);
+    private final javax.swing.JLabel lblFile = new javax.swing.JLabel();
+
+    /**
+     * Superficie, data di rilevazione e file sotto il titolo: la griglia
+     * diventa il file della superficie con la data (EURUSD-VOL_20261204.csv),
+     * che Volatility Update carica sul database.
+     */
+    private void buildImportForm() {
+        javax.swing.JPanel form = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 10, 5));
+        form.setOpaque(false);
+        form.add(new javax.swing.JLabel("Surface"));
+        form.add(cbSurface);
+        form.add(new javax.swing.JLabel("Reference date"));
+        form.add(txtReferenceDate);
+        form.add(new javax.swing.JLabel("File"));
+        form.add(lblFile);
+
+        remove(lblHeader);
+        javax.swing.JPanel north = new javax.swing.JPanel(new java.awt.BorderLayout(5, 10));
+        north.setOpaque(false);
+        north.add(lblHeader, java.awt.BorderLayout.NORTH);
+        north.add(form, java.awt.BorderLayout.CENTER);
+        add(north, java.awt.BorderLayout.NORTH);
+
+        // superfici su coppie di valute: le griglie per delta sono solo FX
+        java.util.Set<Integer> pairs = mDSFacade.getForexMasterDataDAO().findAll().stream()
+                .map(org.softcaster.core.data.MasterData::getIdMasterData).collect(Collectors.toSet());
+        for (org.softcaster.core.data.VolatilitySurfaceEntity s : mDSFacade.getVolatilitySurfaceDAO().findAll()) {
+            if (s.getUnderlying() != null && pairs.contains(s.getUnderlying().getIdMasterData())) {
+                cbSurface.addItem(s.getCode());
+            }
+        }
+        txtReferenceDate.setText(mDSFacade.getMarketDataService().getOfficialDate().format(DATE_FORMAT));
+        txtReferenceDate.setHorizontalAlignment(javax.swing.JTextField.RIGHT);
+        lblFile.setText(gridFile().toString());
+    }
+
+    /**
+     * Griglia copiata dal Summary View di QuikStrike: CME_VOL_DIRECTORY\CME_VOL_FILENAME.txt.
+     */
+    private static Path gridFile() {
+        ParamsMgr paramsMgr = ParamsMgr.getInstance();
+        return Path.of(paramsMgr.getParamValue("CME_VOL_DIRECTORY"), paramsMgr.getParamValue("CME_VOL_FILENAME") + ".txt");
     }
 
     /**
@@ -125,29 +177,55 @@ public final class VolatilityImportPanel extends FndtAbstactPanel {
     public void filterAction() {
     }
 
+    /**
+     * Converte la griglia (cmevol.txt: spazi -> ';', virgola decimale -> punto)
+     * nel file della superficie scelta con la data scelta,
+     * CME_VOL_DIRECTORY\SUPERFICIE_aaaammgg.csv: Volatility Update lo carica
+     * con quella data (il piu' recente dei file della superficie).
+     */
     @Override
     public void refreshAction() {
-        appendMessage("Start Import...");
+        String surface = (String) cbSurface.getSelectedItem();
+        if (surface == null) {
+            appendMessage("No volatility surface on a currency pair");
+            return;
+        }
+        java.time.LocalDate referenceDate;
         try {
-            ParamsMgr paramsMgr = ParamsMgr.getInstance();
-            String fileName = paramsMgr.getParamValue("CME_VOL_FILENAME");
-            String path = paramsMgr.getParamValue("CME_VOL_DIRECTORY");
-            String input = path + "\\" + fileName + ".txt";
-            String output = path + "\\" + fileName + ".csv";
-            Path fileInput = Path.of(input);
-            Path fileOutput = Path.of(output);
-
-            List<String> rows = Files.readAllLines(fileInput).stream()
-                    .map(riga -> riga.trim()
-                    .replaceAll("\\s+", ";") // Passaggio 1: spazi -> ";"
-                    .replace(',', '.')) // Passaggio 2: "," -> "."
+            referenceDate = java.time.LocalDate.parse(txtReferenceDate.getText().trim(), DATE_FORMAT);
+        } catch (java.time.format.DateTimeParseException ex) {
+            appendMessage("Invalid reference date '" + txtReferenceDate.getText() + "': expected dd/MM/yyyy");
+            return;
+        }
+        Path file = gridFile();
+        if (!Files.isRegularFile(file)) {
+            appendMessage("File not found: " + file);
+            return;
+        }
+        java.time.LocalDate officialDate = mDSFacade.getMarketDataService().getOfficialDate();
+        if (referenceDate.isAfter(officialDate)) {
+            appendMessage("The reference date " + referenceDate.format(DATE_FORMAT) + " is after the official date "
+                    + officialDate.format(DATE_FORMAT));
+            return;
+        }
+        Path output = file.resolveSibling(surface + "_" + referenceDate.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) + ".csv");
+        try {
+            List<String> rows = Files.readAllLines(file).stream()
+                    .map(riga -> riga.replace("﻿", "").trim()
+                    .replaceAll("\\s+", ";") // spazi e tabulazioni -> ";"
+                    .replace(',', '.')) // virgola decimale -> punto
+                    .filter(riga -> !riga.isEmpty())
                     .collect(Collectors.toList());
-
-            Files.write(fileOutput, rows);
-            appendMessage("Import ended!");
+            if (rows.stream().noneMatch(r -> r.matches("\\d{1,2}[DWMY];\\d.*"))) {
+                appendMessage("No tenor rows (1W;7.43;...) in " + file + ": nothing written");
+                return;
+            }
+            Files.write(output, rows);
+            appendMessage("Written " + output + " (" + rows.size() + " rows): run Volatility Update to load " + surface
+                    + " as of " + referenceDate.format(DATE_FORMAT));
         } catch (IOException ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());
-            appendMessage(ex.getLocalizedMessage());
+            appendMessage("Conversion failed: " + ex.getLocalizedMessage());
         }
     }
 
