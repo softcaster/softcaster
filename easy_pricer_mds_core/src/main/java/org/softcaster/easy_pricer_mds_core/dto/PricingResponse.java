@@ -48,6 +48,22 @@ public class PricingResponse implements Serializable {
     public Double ctdImpliedRepo = null;
     // DV01 del future (DV01 del CTD / CF)
     public Double futureDv01 = null;
+    // bond future: copertura DV01 del titolo hedgeIsin (convenzione semestrale come il CTD)
+    public String hedgeIsin = null;
+    public Double hedgePrice = null;
+    public Double hedgeYield = null;
+    public Double hedgeModifiedDuration = null;
+    // per 100 di nominale
+    public Double hedgeDv01 = null;
+    public Double hedgeRatio = null;
+    // importi: DV01 della posizione, di un contratto, residuo dopo la copertura
+    public Double hedgePositionDv01 = null;
+    public Double contractDv01 = null;
+    public Double contractValue = null;
+    // positivi = contratti da vendere, negativi = da comprare
+    public Double hedgeContractsExact = null;
+    public Long hedgeContracts = null;
+    public Double hedgeResidualDv01 = null;
 
     // -- opzioni (premio unitario, per 1 unita' di sottostante)
     public String optionModel = null;

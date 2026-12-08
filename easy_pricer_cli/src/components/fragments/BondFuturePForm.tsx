@@ -2,8 +2,23 @@ import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
 import { InstrumentField, YCurveField } from './FormFields.tsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PricingRequest, PricingResponse, YieldCurveDto, GenericMasterDataDto } from '../services/dto.ts';
+import { fetchXRBMasterDataDto2 } from '../services/services';
+
+// campo di sola lettura per i risultati
+const OutputField = ({ label, value, digits }: { label: string; value?: number | null; digits: number }) => (
+    <div className="col-12 md:col-3">
+        <label className="block mb-2 font-bold text-sm">{label}</label>
+        <InputNumber
+            value={value ?? null}
+            readOnly
+            disabled
+            mode="decimal" minFractionDigits={digits} maxFractionDigits={digits}
+            inputStyle={{ textAlign: 'right' }}
+            className="w-full" />
+    </div>
+);
 
 interface BondFuturePricingFormProps {
     masterDataList: GenericMasterDataDto[];
@@ -30,6 +45,13 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
         onChange({ ...data, [field]: value });
     };
     const [masterData, setMasterData] = useState<GenericMasterDataDto>();
+
+    // titoli a tasso fisso per la copertura
+    const [bondList, setBondList] = useState<GenericMasterDataDto[]>([]);
+    const [hedgeBond, setHedgeBond] = useState<GenericMasterDataDto | null>(null);
+    useEffect(() => {
+        fetchXRBMasterDataDto2().then(setBondList);
+    }, []);
 
     return (
         <div className="surface-ground p-3 border-bottom-1 surface-border">
@@ -177,6 +199,51 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                         inputStyle={{ textAlign: 'right' }}
                         className="w-full" />
                 </div>
+            </div>
+
+            {/* Copertura DV01 di una posizione in BTP: HR = DV01 titolo / DV01 CTD x CF.
+                Il server valuta il titolo con yield semestrale, la stessa convenzione del CTD. */}
+            <h4 className="mt-4 mb-2">DV01 hedge</h4>
+            <div className="grid p-fluid align-items-end">
+                <InstrumentField
+                    label="Hedged bond"
+                    value={hedgeBond}
+                    options={bondList}
+                    onChange={(val) => {
+                        setHedgeBond(val);
+                        updateRequest('hedgeIsin', val ? val.code : '');
+                    }}
+                />
+                <div className="col-12 md:col-3">
+                    <label className="block mb-2 font-bold text-sm">Nominal (long +, short -)</label>
+                    <InputNumber
+                        value={data.hedgeNominal ?? null}
+                        onValueChange={(e) => updateRequest('hedgeNominal', e.value ?? undefined)}
+                        mode="decimal" maxFractionDigits={0} placeholder="10,000,000"
+                        inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <div className="col-12 md:col-3">
+                    <label className="block mb-2 font-bold text-sm">Bond clean price (empty = quote)</label>
+                    <InputNumber
+                        value={data.hedgePrice ?? null}
+                        onValueChange={(e) => updateRequest('hedgePrice', e.value ?? undefined)}
+                        mode="decimal" minFractionDigits={2} maxFractionDigits={5}
+                        inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <OutputField label="Bond price used" value={results.hedgePrice} digits={5} />
+                <OutputField label="Bond yield % (semi-annual)"
+                    value={results.hedgeYield != null ? results.hedgeYield * 100. : undefined} digits={5} />
+                <OutputField label="Bond modified duration" value={results.hedgeModifiedDuration} digits={5} />
+                <OutputField label="Bond DV01 (per 100)" value={results.hedgeDv01} digits={5} />
+                <OutputField label="Hedge ratio" value={results.hedgeRatio} digits={5} />
+                <OutputField label="Position DV01" value={results.hedgePositionDv01} digits={2} />
+                <OutputField label={`DV01 per contract${results.contractValue ? ` (${results.contractValue.toLocaleString()})` : ''}`}
+                    value={results.contractDv01} digits={2} />
+                <OutputField label="Contracts (exact)" value={results.hedgeContractsExact} digits={2} />
+                <OutputField label="Contracts to sell (- = buy)" value={results.hedgeContracts} digits={0} />
+                <OutputField label="Residual DV01" value={results.hedgeResidualDv01} digits={2} />
             </div>
         </div >
     );

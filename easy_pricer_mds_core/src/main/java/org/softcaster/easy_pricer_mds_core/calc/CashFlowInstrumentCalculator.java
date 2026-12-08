@@ -27,6 +27,7 @@ import org.softcaster.engine.dto.FRBResult;
 import org.softcaster.engine.dto.FloatingCouponSpec;
 import org.softcaster.engine.dto.XRBInput;
 import org.softcaster.engine.dto.XRBResult;
+import org.softcaster.engine.enums.YieldConvention;
 import org.springframework.stereotype.Service;
 
 // package e import come nel file originale
@@ -73,9 +74,21 @@ public class CashFlowInstrumentCalculator {
         return getXRBInput(officialDate, cleanPrice, loadSecurity(code));
     }
 
+    public XRBInput getXRBInput(String code, LocalDate officialDate, double cleanPrice, YieldConvention convention) {
+        return getXRBInput(officialDate, cleanPrice, loadSecurity(code), convention);
+    }
+
     public XRBInput getXRBInput(LocalDate officialDate, double cleanPrice, SecurityMasterData smd) {
+        return getXRBInput(officialDate, cleanPrice, smd, YieldConvention.ANNUAL);
+    }
+
+    /**
+     * @param convention convenzione di yield/duration/DV01; null = ANNUAL
+     */
+    public XRBInput getXRBInput(LocalDate officialDate, double cleanPrice, SecurityMasterData smd,
+            YieldConvention convention) {
         CashFlowSchedule schedule = fixedSchedule(smd);
-        return new XRBInput(smd.getCode(), valuationDate(smd, officialDate), cleanPrice, schedule);
+        return new XRBInput(smd.getCode(), valuationDate(smd, officialDate), cleanPrice, schedule, convention);
     }
 
     public XRBResult fixedIncomeValuation(XRBInput input) {
@@ -125,7 +138,9 @@ public class CashFlowInstrumentCalculator {
 
     /**
      * Riprezza il titolo con il yield spostato di {@code basisPoints}.
-     * {@code ytm} deve essere nella stessa unita' usata da ONE_BP.
+     * {@code ytm} deve essere nella stessa unita' usata da ONE_BP e nella
+     * convenzione ANNUAL (con COUPON_FREQUENCY convertirlo prima con
+     * CashFlowHelper.toAnnualYield).
      *
      * @param smd
      * @param officialDate
@@ -155,7 +170,8 @@ public class CashFlowInstrumentCalculator {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(request.referenceDate, "referenceDate");
         Objects.requireNonNull(request.referencePrice, "referencePrice");
-        XRBInput input = getXRBInput(request.isin, request.referenceDate, request.referencePrice);
+        XRBInput input = getXRBInput(request.isin, request.referenceDate, request.referencePrice,
+                request.yieldConvention);
         XRBResult result = fixedIncomeValuation(input);
         CashFlowAnalytics a = result.analytics();
 

@@ -5,9 +5,25 @@
 package org.softcaster.engine.dto;
 
 import java.time.LocalDate;
+import org.softcaster.engine.enums.YieldConvention;
 
-public record XRBInput (String code,
+/**
+ * @param yieldConvention convenzione di yield, duration modificata e DV01 del
+ * risultato; null = ANNUAL (rendimento effettivo annuo, come Borsa Italiana)
+ */
+public record XRBInput(String code,
         LocalDate valuationDate,
         double cleanPrice,
-        CashFlowSchedule schedule) implements CashFlowInput {
+        CashFlowSchedule schedule,
+        YieldConvention yieldConvention) implements CashFlowInput {
+
+    public XRBInput {
+        if (yieldConvention == null) {
+            yieldConvention = YieldConvention.ANNUAL;
+        }
+    }
+
+    public XRBInput(String code, LocalDate valuationDate, double cleanPrice, CashFlowSchedule schedule) {
+        this(code, valuationDate, cleanPrice, schedule, YieldConvention.ANNUAL);
+    }
 }

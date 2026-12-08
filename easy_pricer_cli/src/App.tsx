@@ -9,7 +9,7 @@ import { ActionProvider, useActions } from './context/ActionContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   navigationNodes, ForexView, FxFutureView, CmdFutureView, HomeView, PlaceholderView,
-  BondView, XNoteView, BondPView, BondFutureView, BondFuturePView, PositionProspectView,
+  BondView, XNoteView, BondPView, BondFutureView, BondFuturePView, BasisTradeView, PositionProspectView,
   AccountingProspectView,FxFuturePView,FltBondView,OptionPView,
   FxOptionView, FxFutureOptionView, BondOptionView, BondFutureOptionView, IndexOptionView, IndexFutureView, CoveredWarrantView
 } from './config/navigation.config';
@@ -197,6 +197,7 @@ const MainLayout = () => {
               <Route path="/bond-p" element={<BondPView />} />
               <Route path="/bondfuture" element={<BondFutureView />} />
               <Route path="/bondfuture-p" element={<BondFuturePView />} />
+              <Route path="/basis-trade" element={<BasisTradeView />} />
               <Route path="/position" element={<PositionProspectView />} />
               <Route path="/accounting" element={<AccountingProspectView />} />
               <Route path="/fxfuture-p" element={<FxFuturePView />} />

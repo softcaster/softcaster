@@ -2,8 +2,16 @@ import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
 import { InstrumentField } from './FormFields';
+import { Dropdown } from 'primereact/dropdown';
 import { useState } from 'react';
 import type { PricingRequest, PricingResponse, GenericMasterDataDto } from '../services/dto.ts';
+
+// ANNUAL: rendimento effettivo, come Borsa Italiana / MOT;
+// COUPON_FREQUENCY: capitalizzazione alla frequenza cedolare (semestrale per i BTP), come dealer e bond future
+const YIELD_CONVENTIONS = [
+    { label: 'Annual (effective, Borsa Italiana)', value: 'ANNUAL' },
+    { label: 'Coupon frequency (street, futures)', value: 'COUPON_FREQUENCY' }
+];
 
 interface BondPricingFormProps {
     masterDataList: GenericMasterDataDto[];
@@ -65,6 +73,17 @@ export const BondPForm = ({ masterDataList , data, results, onChange }: BondPric
                         onValueChange={(e) => updateRequest('referencePrice', e.value)}
                         mode="decimal" minFractionDigits={5} placeholder="0.00000"
                         inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <div className="col-12 md:col-3">
+                    {/* convenzione di yield, duration e DV01: il prezzo non cambia */}
+                    <label className="block mb-2 font-bold text-sm">Yield convention</label>
+                    <Dropdown
+                        value={data.yieldConvention ?? 'ANNUAL'}
+                        options={YIELD_CONVENTIONS}
+                        optionLabel="label"
+                        optionValue="value"
+                        onChange={(e) => updateRequest('yieldConvention', e.value)}
                         className="w-full" />
                 </div>
                 <div className="col-12 md:col-3">

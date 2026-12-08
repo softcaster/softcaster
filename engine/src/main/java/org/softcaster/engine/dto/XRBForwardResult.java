@@ -62,4 +62,28 @@ public record XRBForwardResult(
         DeliverableAnalysis ctd = ctd();
         return ctd.dv01() / ctd.conversionFactor();
     }
+
+    /**
+     * Copertura DV01 di una posizione in titoli con questo future.
+     *
+     * @param bondDv01 DV01 del titolo per 100 di nominale, nella stessa
+     * convenzione del CTD (XRBPricer con YieldConvention.COUPON_FREQUENCY)
+     * @param bondNominal nominale della posizione (positivo = lunga)
+     * @param contractValue nominale di un contratto (es. 25 000 per il MBTP)
+     * @return
+     */
+    public BondFutureHedge hedge(double bondDv01, double bondNominal, double contractValue) {
+        if (contractValue <= 0) {
+            throw new IllegalArgumentException("Contract value must be positive: " + contractValue);
+        }
+        DeliverableAnalysis ctd = ctd();
+        double futDv01 = futureDv01();
+        double hedgeRatio = bondDv01 / ctd.dv01() * ctd.conversionFactor();
+        double positionDv01 = bondDv01 / 100.0 * bondNominal;
+        double contractDv01 = futDv01 / 100.0 * contractValue;
+        double exact = hedgeRatio * bondNominal / contractValue;
+        long contracts = Math.round(exact);
+        return new BondFutureHedge(bondDv01, futDv01, hedgeRatio, positionDv01, contractDv01,
+                exact, contracts, positionDv01 - contracts * contractDv01);
+    }
 }

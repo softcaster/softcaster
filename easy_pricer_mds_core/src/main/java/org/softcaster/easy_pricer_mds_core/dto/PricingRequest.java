@@ -2,6 +2,7 @@ package org.softcaster.easy_pricer_mds_core.dto;
 
 import java.io.Serializable;
 import java.time.LocalDate;
+import org.softcaster.engine.enums.YieldConvention;
 
 /**
  * Richiesta di pricing unica per tutti gli strumenti (bond, bond future, FX
@@ -26,6 +27,8 @@ public class PricingRequest implements Serializable {
     public String yieldCurve = "";
     public boolean fullCalc = false;
     public Double referenceRate = null; // valido per FRB
+    // convenzione di yield / duration / DV01; null = ANNUAL (rendimento effettivo, come Borsa Italiana)
+    public YieldConvention yieldConvention = null;
 
     // -- forward / future
     // bond future: tasso repo (decimale, ACT/360) se domesticRCurve non e' indicata
@@ -34,6 +37,14 @@ public class PricingRequest implements Serializable {
     public Double foreignRate = null;
     public String foreignRCurve = "";
     public LocalDate maturityDate = null;
+
+    // -- bond future: copertura DV01 di una posizione in titoli (facoltativa)
+    // titolo coperto; vuoto = nessuna copertura
+    public String hedgeIsin = "";
+    // nominale della posizione (positivo = lunga: future da vendere)
+    public Double hedgeNominal = null;
+    // prezzo secco del titolo; null o <= 0 = quotazione in anagrafica
+    public Double hedgePrice = null;
 
     // -- opzioni
     // referencePrice: prezzo del sottostante (future per le opzioni su future);

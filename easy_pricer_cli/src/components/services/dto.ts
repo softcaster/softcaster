@@ -18,6 +18,12 @@ export interface PricingRequest {
     foreignRate?: number;
     foreignRCurve?: string;
     maturityDate?: Date;
+    // bond future: copertura DV01 di una posizione in titoli (facoltativa)
+    hedgeIsin?: string;        // titolo coperto; vuoto = nessuna copertura
+    hedgeNominal?: number;     // positivo = posizione lunga (future da vendere)
+    hedgePrice?: number;       // prezzo secco; vuoto = quotazione in anagrafica
+    // bond: 'ANNUAL' (default, rendimento effettivo come Borsa Italiana) o 'COUPON_FREQUENCY' (semestrale per i BTP)
+    yieldConvention?: 'ANNUAL' | 'COUPON_FREQUENCY';
     // opzioni: referencePrice = prezzo del sottostante (future, cambio, prezzo secco del titolo)
     volatility?: number;       // decimale (0.20 = 20%)
     optionPrice?: number;      // premio di mercato: se indicato il server calcola la vol implicita
@@ -49,6 +55,19 @@ export interface PricingResponse {
     ctdNetBasis?: number;
     ctdImpliedRepo?: number;
     futureDv01?: number;
+    // bond future: copertura del titolo hedgeIsin (yield semestrale come il CTD)
+    hedgeIsin?: string;
+    hedgePrice?: number;
+    hedgeYield?: number;
+    hedgeModifiedDuration?: number;
+    hedgeDv01?: number;            // per 100 di nominale
+    hedgeRatio?: number;
+    hedgePositionDv01?: number;    // importo per +1 bp
+    contractDv01?: number;         // importo per contratto per +1 bp
+    contractValue?: number;
+    hedgeContractsExact?: number;  // positivi = da vendere
+    hedgeContracts?: number;
+    hedgeResidualDv01?: number;
     // opzioni: premio unitario, vega per punto di vol, theta per giorno, rho per punto di tasso
     optionModel?: string;
     optionPremium?: number;
@@ -120,6 +139,78 @@ export const calculateFwdBondPricing = async (request: PricingRequest): Promise<
 };
 export const calculateFwdFxPricing = async (request: PricingRequest): Promise<PricingResponse> => {
     const response = await axios.post(`${BASE_URL}/pricing/fx-future`, toPayload(request));
+    return response.data;
+};
+
+// Basis trade su bond future (BasisTradeRequest / BasisTradeResponse in mds_core):
+// titolo finanziato al repo, future in copertura DV01, eventuale roll, scenari all'uscita
+export interface BasisTradeRequest {
+    futureIsin: string;
+    bondIsin: string;
+    nominal?: number;             // positivo = acquisto del titolo
+    entryDate?: Date;             // date di negoziazione, inviate come "yyyy-MM-dd"
+    exitDate?: Date;
+    repoCurve?: string;           // se vuota si usa repoRate
+    repoRate?: number;            // decimale, interesse semplice nella base della valuta
+    bondPrice?: number;           // vuoti = quotazioni in anagrafica
+    futurePrice?: number;
+    rollFutureIsin?: string;
+    rollDate?: Date;
+    rollFutureRichness?: number;  // prezzo quotato - teorico della nuova scadenza al roll
+    yieldShiftsBp?: number[];
+    spreadShiftsBp?: number[];
+}
+
+export interface BasisTradeScenario {
+    yieldShiftBp: number;
+    spreadShiftBp: number;
+    bondExitPrice: number;
+    exitCtdIsin?: string;
+    futureExitPrice: number;
+    rollFutureEntryPrice?: number;
+    rollFutureExitPrice?: number;
+    bondPricePnl: number;
+    couponIncome: number;
+    financingCost: number;
+    carry: number;
+    futurePnl: number;
+    rollFuturePnl?: number;
+    totalPnl: number;
+}
+
+export interface BasisTradeResponse {
+    entrySettlement?: string;
+    exitSettlement?: string;
+    rollSettlement?: string;
+    bondIsin?: string;
+    bondEntryPrice?: number;
+    bondEntryYield?: number;
+    bondDv01?: number;
+    futureIsin?: string;
+    futureEntryPrice?: number;
+    futureTheoreticalPrice?: number;
+    futureRichness?: number;
+    ctdIsin?: string;
+    ctdNetBasis?: number;
+    ctdImpliedRepo?: number;
+    contractValue?: number;
+    contracts?: number;
+    rollFutureIsin?: string;
+    rollContractValue?: number;
+    rollContracts?: number;
+    rollFutureRichness?: number;
+    termRepoRate?: number;
+    expectedPnlFromNetBasis?: number;
+    scenarios?: BasisTradeScenario[];
+}
+
+export const calculateBasisTrade = async (request: BasisTradeRequest): Promise<BasisTradeResponse> => {
+    const response = await axios.post(`${BASE_URL}/pricing/basis-trade`, {
+        ...request,
+        entryDate: toIsoDate(request.entryDate),
+        exitDate: toIsoDate(request.exitDate),
+        rollDate: toIsoDate(request.rollDate)
+    });
     return response.data;
 };
 

@@ -7,7 +7,9 @@ package org.softcaster.easy_pricer_mds_core.calc;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -21,13 +23,21 @@ import org.softcaster.core.data.SecurityMasterData;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.easy_pricer_mds_core.Calendar;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
+import org.softcaster.easy_pricer_mds_core.dto.BasisTradeRequest;
+import org.softcaster.easy_pricer_mds_core.dto.BasisTradeResponse;
 import org.softcaster.easy_pricer_mds_core.dto.PricingRequest;
+import org.softcaster.engine.cashflow.CashFlow;
+import org.softcaster.engine.cashflow.CashFlowHelper;
+import org.softcaster.engine.dto.XRBInput;
 import org.softcaster.easy_pricer_mds_core.dto.PricingResponse;
 import org.softcaster.engine.analytics.XRBForwardPricer;
 import org.softcaster.engine.curve.CurveNode;
 import org.softcaster.engine.curve.DiscountCurve;
 import org.softcaster.engine.curve.YieldCurve;
+import org.softcaster.engine.dto.BondFutureHedge;
 import org.softcaster.engine.dto.CashFlowSchedule;
+import org.softcaster.engine.dto.XRBResult;
+import org.softcaster.engine.enums.YieldConvention;
 import org.softcaster.engine.dto.DeliverableBond;
 import org.softcaster.engine.dto.XRBForwardInput;
 import org.softcaster.engine.dto.XRBForwardResult;
@@ -62,17 +72,21 @@ public class BondForwardCalculator {
     private final InstrumentQuoteDAO instrumentQuoteDAO;
     private final MarketDataService marketDataService;
     private final XRBForwardPricer bondForwardPricer;
+    // titolo coperto nella copertura con il future
+    private final CashFlowInstrumentCalculator cashFlowInstrumentCalculator;
 
     public BondForwardCalculator(BondFutureMasterDataDAO bondFutureMasterDataDAO,
             SecurityMasterDataDAO smdDAO,
             InstrumentQuoteDAO instrumentQuoteDAO,
             MarketDataService marketDataService,
-            XRBForwardPricer bondForwardPricer) {
+            XRBForwardPricer bondForwardPricer,
+            CashFlowInstrumentCalculator cashFlowInstrumentCalculator) {
         this.bondFutureMasterDataDAO = Objects.requireNonNull(bondFutureMasterDataDAO);
         this.smdDAO = Objects.requireNonNull(smdDAO);
         this.instrumentQuoteDAO = Objects.requireNonNull(instrumentQuoteDAO);
         this.marketDataService = Objects.requireNonNull(marketDataService);
         this.bondForwardPricer = Objects.requireNonNull(bondForwardPricer);
+        this.cashFlowInstrumentCalculator = Objects.requireNonNull(cashFlowInstrumentCalculator);
     }
 
     // ------------------------------------------------------------------------
@@ -217,12 +231,399 @@ public class BondForwardCalculator {
         response.ctdNetBasis = result.ctd().netBasis();
         response.ctdImpliedRepo = result.ctd().impliedRepo();
         response.futureDv01 = result.futureDv01();
+
+        // copertura solo con titolo e nominale indicati (nominale vuoto o zero = nessuna copertura)
+        if (request.hedgeIsin != null && !request.hedgeIsin.isBlank()
+                && request.hedgeNominal != null && request.hedgeNominal != 0.0) {
+            addHedge(request, result, response);
+        }
         return response;
+    }
+
+    /**
+     * Copertura DV01 del titolo request.hedgeIsin con il future: il titolo e'
+     * valutato con XRBPricer in convenzione COUPON_FREQUENCY, la stessa del CTD
+     * in XRBForwardPricer, cosi' i due DV01 sono confrontabili.
+     */
+    private void addHedge(PricingRequest request, XRBForwardResult result, PricingResponse response) {
+        SecurityMasterData smd = loadBond(request.hedgeIsin);
+        double price = bondCleanPrice(smd, request.hedgePrice);
+        XRBResult bond = cashFlowInstrumentCalculator.fixedIncomeValuation(
+                cashFlowInstrumentCalculator.getXRBInput(request.referenceDate, price, smd,
+                        YieldConvention.COUPON_FREQUENCY));
+
+        double contractValue = contractValue(bondFutureMasterDataDAO.getByCodeOrIsin(request.isin));
+        BondFutureHedge h = result.hedge(bond.analytics().dv01(), request.hedgeNominal, contractValue);
+
+        response.hedgeIsin = smd.getIsin();
+        response.hedgePrice = price;
+        response.hedgeYield = bond.analytics().yield();
+        response.hedgeModifiedDuration = bond.analytics().modifiedDuration();
+        response.hedgeDv01 = h.bondDv01();
+        response.hedgeRatio = h.hedgeRatio();
+        response.hedgePositionDv01 = h.positionDv01();
+        response.contractDv01 = h.contractDv01();
+        response.contractValue = contractValue;
+        response.hedgeContractsExact = h.exactContracts();
+        response.hedgeContracts = h.contracts();
+        response.hedgeResidualDv01 = h.residualDv01();
+    }
+
+    // ------------------------------------------------------------------------
+    // -- Basis trade
+    // ------------------------------------------------------------------------
+    private static final List<Double> DEFAULT_YIELD_SHIFTS_BP = List.of(-20., -10., 0., 10., 20.);
+    private static final List<Double> DEFAULT_SPREAD_SHIFTS_BP = List.of(0.);
+
+    /**
+     * Basis trade: acquisto del titolo finanziato al repo e vendita dei future
+     * in copertura DV01 (contratti arrotondati, fissati all'ingresso e al roll
+     * nello scenario base), chiusura alla data di uscita.
+     *
+     * Ipotesi dello scenario (analisi all'orizzonte): fino all'uscita, roll
+     * compreso, i rendimenti restano quelli di ingresso; lo shift (convenzione
+     * semestrale, come il CTD) e lo spread si applicano alla data di uscita; ogni titolo
+     * del paniere e il titolo acquistato si valutano al proprio yield di
+     * ingresso + shift (+ spread per il titolo acquistato); il future vale il
+     * prezzo teorico del paniere scenario (anche con cambio di CTD) piu' lo
+     * scostamento quotato/teorico dell'ingresso, che si annulla linearmente
+     * fino alla consegna. Non considerati: finanziamento dei margini, costi,
+     * denaro/lettera.
+     *
+     * @param req
+     * @return
+     */
+    public BasisTradeResponse basisTrade(BasisTradeRequest req) {
+        Objects.requireNonNull(req, "request");
+        if (req.futureIsin == null || req.futureIsin.isBlank()) {
+            throw new IllegalArgumentException("Future missing");
+        }
+        if (req.nominal == null || req.nominal == 0.0) {
+            throw new IllegalArgumentException("Nominal missing");
+        }
+        if (req.entryDate == null || req.exitDate == null || !req.exitDate.isAfter(req.entryDate)) {
+            throw new IllegalArgumentException("Exit date must follow entry date");
+        }
+        boolean roll = req.rollFutureIsin != null && !req.rollFutureIsin.isBlank();
+        if (roll != (req.rollDate != null)) {
+            throw new IllegalArgumentException("Roll future and roll date must be given together");
+        }
+        double nominal = req.nominal;
+
+        BondFutureMasterData fut1 = bondFutureMasterDataDAO.getByCodeOrIsin(req.futureIsin);
+        BondFutureMasterData fut2 = roll ? bondFutureMasterDataDAO.getByCodeOrIsin(req.rollFutureIsin) : null;
+        LocalDate last1 = fut1.getLastTradingLocalDate();
+        if (roll) {
+            if (!req.rollDate.isAfter(req.entryDate) || req.rollDate.isAfter(last1)) {
+                throw new IllegalArgumentException("Roll date must be after entry and not after the last trading day of "
+                        + fut1.getCode() + " (" + last1 + ")");
+            }
+            LocalDate last2 = fut2.getLastTradingLocalDate();
+            if (!req.exitDate.isAfter(req.rollDate) || req.exitDate.isAfter(last2)) {
+                throw new IllegalArgumentException("Exit date must be after the roll date and not after the last trading day of "
+                        + fut2.getCode() + " (" + last2 + ")");
+            }
+        } else if (req.exitDate.isAfter(last1)) {
+            throw new IllegalArgumentException("Exit date is after the last trading day of " + fut1.getCode()
+                    + " (" + last1 + "): a roll to the next expiry is required");
+        }
+
+        // titolo acquistato: ingresso con XRBPricer in convenzione semestrale (DV01 confrontabile con il CTD)
+        SecurityMasterData smd = loadBond(req.bondIsin);
+        String bondIsin = smd.getIsin();
+        double bondPrice0 = bondCleanPrice(smd, req.bondPrice);
+        XRBInput bondIn0 = cashFlowInstrumentCalculator.getXRBInput(req.entryDate, bondPrice0, smd,
+                YieldConvention.COUPON_FREQUENCY);
+        XRBResult bond0 = cashFlowInstrumentCalculator.fixedIncomeValuation(bondIn0);
+        CashFlowSchedule bs = bondIn0.schedule();
+        LocalDate bondVal0 = bondIn0.valuationDate();
+        LocalDate bondValExit = CashFlowInstrumentCalculator.valuationDate(smd, req.exitDate);
+        double bondYield0 = annualYield(bs, bondPrice0, bondVal0);
+
+        // panieri alle date di ingresso, roll e uscita (stesse date di consegna)
+        Basket b1Entry = withPrice(loadBasket(req.futureIsin, req.entryDate), bondIsin, bondPrice0);
+        Basket b1Close = loadBasket(req.futureIsin, roll ? req.rollDate : req.exitDate);
+        Basket b2Open = roll ? loadBasket(req.rollFutureIsin, req.rollDate) : null;
+        Basket b2Close = roll ? loadBasket(req.rollFutureIsin, req.exitDate) : null;
+
+        // yield di ingresso di tutti i titoli dei panieri (prezzi quotati all'ingresso)
+        Map<String, Double> entryYields = new HashMap<>();
+        addEntryYields(entryYields, b1Entry);
+        if (roll) {
+            addEntryYields(entryYields, withPrice(loadBasket(req.rollFutureIsin, req.entryDate), bondIsin, bondPrice0));
+        }
+        entryYields.put(bondIsin, bondYield0);
+
+        // curva repo fino all'ultima data utile
+        LocalDate horizon = bondValExit;
+        for (Basket b : roll ? List.of(b1Entry, b2Close) : List.of(b1Entry)) {
+            if (b.deliveryDate().isAfter(horizon)) {
+                horizon = b.deliveryDate();
+            }
+        }
+        DiscountCurve curve;
+        if (req.repoCurve != null && !req.repoCurve.isBlank()) {
+            curve = loadCurve(req.repoCurve, b1Entry.valuationDate());
+        } else if (req.repoRate != null) {
+            curve = singleRateCurve(req.repoRate, b1Entry.valuationDate(), horizon, b1Entry.currency(),
+                    b1Entry.repoDaycount());
+        } else {
+            throw new IllegalArgumentException("Repo rate or repo curve missing");
+        }
+
+        // future all'ingresso
+        Double quoted1 = req.futurePrice != null && req.futurePrice > 0 ? req.futurePrice : futureQuote(fut1);
+        XRBForwardResult r1 = bondForwardPricer.calculate(toInput(req.futureIsin, b1Entry, curve, quoted1));
+        double future0 = quoted1 != null ? quoted1 : r1.theoreticalPrice();
+        double richness1 = future0 - r1.theoreticalPrice();
+        double cv1 = contractValue(fut1);
+        long n1 = r1.hedge(bond0.analytics().dv01(), nominal, cv1).contracts();
+
+        BasisTradeResponse resp = new BasisTradeResponse();
+        resp.entrySettlement = bondVal0;
+        resp.exitSettlement = bondValExit;
+        resp.bondIsin = bondIsin;
+        resp.bondEntryPrice = bondPrice0;
+        resp.bondEntryYield = bond0.analytics().yield();
+        resp.bondDv01 = bond0.analytics().dv01();
+        resp.futureIsin = fut1.getCode();
+        resp.futureEntryPrice = future0;
+        resp.futureTheoreticalPrice = r1.theoreticalPrice();
+        resp.futureRichness = richness1;
+        resp.ctdIsin = r1.ctdIsin();
+        resp.ctdNetBasis = r1.ctd().netBasis();
+        resp.ctdImpliedRepo = r1.ctd().impliedRepo();
+        resp.contractValue = cv1;
+        resp.contracts = n1;
+        double growth = curve.getDiscountFactor(bondVal0) / curve.getDiscountFactor(bondValExit);
+        resp.termRepoRate = (growth - 1.0) / b1Entry.repoDaycount().calculate(bondVal0, bondValExit, null);
+        if (!roll && bondIsin.equals(r1.ctdIsin()) && r1.ctd().netBasis() != null) {
+            resp.expectedPnlFromNetBasis = -r1.ctd().netBasis() * nominal / 100.0;
+        }
+
+        // rinnovo: contratti fissati al roll nello scenario base
+        long n2 = 0;
+        double cv2 = 0;
+        double richness2 = req.rollFutureRichness != null ? req.rollFutureRichness : 0.0;
+        if (roll) {
+            LocalDate bondValRoll = CashFlowInstrumentCalculator.valuationDate(smd, req.rollDate);
+            double bondPriceRoll = CashFlowHelper.calculatePrice(bs.flows(), bondYield0, bondValRoll,
+                    bs.daycount(), bs.compounding(), bs.frequency());
+            XRBResult bondRoll = cashFlowInstrumentCalculator.fixedIncomeValuation(
+                    cashFlowInstrumentCalculator.getXRBInput(req.rollDate, bondPriceRoll, smd,
+                            YieldConvention.COUPON_FREQUENCY));
+            XRBForwardResult r2Base = bondForwardPricer.calculate(toInput(req.rollFutureIsin,
+                    scenarioBasket(b2Open, entryYields, 0., bondIsin, 0.), curve, null));
+            cv2 = contractValue(fut2);
+            n2 = r2Base.hedge(bondRoll.analytics().dv01(), nominal, cv2).contracts();
+            resp.rollSettlement = b2Open.valuationDate();
+            resp.rollFutureIsin = fut2.getCode();
+            resp.rollContractValue = cv2;
+            resp.rollContracts = n2;
+            resp.rollFutureRichness = richness2;
+        }
+
+        // titolo: rateo e cedole tra ingresso e uscita (cedole capitalizzate al repo)
+        double accrued0 = CashFlowHelper.calculateAccruedInterest(bs.flows(), bondVal0, bs.daycount(), bs.frequency());
+        double accruedExit = CashFlowHelper.calculateAccruedInterest(bs.flows(), bondValExit, bs.daycount(), bs.frequency());
+        double coupons = 0.0;
+        for (CashFlow cf : bs.flows()) {
+            if (cf.paymentDate().isAfter(bondVal0) && !cf.paymentDate().isAfter(bondValExit)) {
+                coupons += cf.getTotalAmount() * curve.getDiscountFactor(cf.paymentDate())
+                        / curve.getDiscountFactor(bondValExit);
+            }
+        }
+        double scale = nominal / 100.0;
+        double couponIncome = (accruedExit - accrued0 + coupons) * scale;
+        double financing = -(bondPrice0 + accrued0) * (growth - 1.0) * scale;
+        int bondPeriods = CashFlowHelper.yieldPeriodsPerYear(YieldConvention.COUPON_FREQUENCY,
+                bs.compounding(), bs.frequency());
+
+        List<Double> yieldShifts = req.yieldShiftsBp == null || req.yieldShiftsBp.isEmpty()
+                ? DEFAULT_YIELD_SHIFTS_BP : req.yieldShiftsBp;
+        List<Double> spreadShifts = req.spreadShiftsBp == null || req.spreadShiftsBp.isEmpty()
+                ? DEFAULT_SPREAD_SHIFTS_BP : req.spreadShiftsBp;
+
+        for (double spread : spreadShifts) {
+            for (double shift : yieldShifts) {
+                BasisTradeResponse.Scenario s = new BasisTradeResponse.Scenario();
+                s.yieldShiftBp = shift;
+                s.spreadShiftBp = spread;
+
+                double yExit = shiftedAnnualYield(bondYield0, shift + spread, bondPeriods);
+                s.bondExitPrice = CashFlowHelper.calculatePrice(bs.flows(), yExit, bondValExit,
+                        bs.daycount(), bs.compounding(), bs.frequency());
+                s.bondPricePnl = (s.bondExitPrice - bondPrice0) * scale;
+                s.couponIncome = couponIncome;
+                s.financingCost = financing;
+                s.carry = couponIncome + financing;
+
+                // future di ingresso: chiuso all'uscita o al roll
+                // lo shock avviene all'uscita: al roll i prezzi sono quelli dello scenario base
+                ScenarioFuture close1 = roll
+                        ? scenarioFuture(req.futureIsin, b1Close, curve, entryYields, 0., bondIsin, 0.)
+                        : scenarioFuture(req.futureIsin, b1Close, curve, entryYields, shift, bondIsin, spread);
+                double future1Close = close1.theoreticalPrice()
+                        + richness1 * decay(b1Close.valuationDate(), b1Entry.valuationDate(), b1Entry.deliveryDate());
+                s.futureExitPrice = future1Close;
+                s.exitCtdIsin = close1.ctdIsin();
+                s.futurePnl = -n1 * cv1 / 100.0 * (future1Close - future0);
+
+                double total = s.bondPricePnl + s.carry + s.futurePnl;
+                if (roll) {
+                    ScenarioFuture open2 = scenarioFuture(req.rollFutureIsin, b2Open, curve, entryYields, 0., bondIsin, 0.);
+                    ScenarioFuture close2 = scenarioFuture(req.rollFutureIsin, b2Close, curve, entryYields, shift, bondIsin, spread);
+                    s.rollFutureEntryPrice = open2.theoreticalPrice() + richness2;
+                    s.rollFutureExitPrice = close2.theoreticalPrice()
+                            + richness2 * decay(b2Close.valuationDate(), b2Open.valuationDate(), b2Open.deliveryDate());
+                    s.exitCtdIsin = close2.ctdIsin();
+                    s.rollFuturePnl = -n2 * cv2 / 100.0 * (s.rollFutureExitPrice - s.rollFutureEntryPrice);
+                    total += s.rollFuturePnl;
+                }
+                s.totalPnl = total;
+                resp.scenarios.add(s);
+            }
+        }
+        return resp;
+    }
+
+    /**
+     * Future valutato su un paniere i cui titoli sono riprezzati alla
+     * valuationDate del paniere con yield di ingresso + shift (+ spread per il
+     * titolo acquistato).
+     */
+    private ScenarioFuture scenarioFuture(String futureIsin, Basket b, DiscountCurve curve,
+            Map<String, Double> entryYields, double shiftBp, String bondIsin, double spreadBp) {
+        Basket scenario = scenarioBasket(b, entryYields, shiftBp, bondIsin, spreadBp);
+        if (!scenario.deliveryDate().isAfter(scenario.valuationDate())) {
+            // alla scadenza: prezzo del CTD / CF (convergenza), il minimo del paniere
+            DeliverableBond ctd = scenario.deliverables().stream()
+                    .min(java.util.Comparator.comparingDouble(d -> d.cleanPrice() / d.conversionFactor()))
+                    .orElseThrow();
+            return new ScenarioFuture(ctd.cleanPrice() / ctd.conversionFactor(), ctd.isin());
+        }
+        XRBForwardResult r = bondForwardPricer.calculate(toInput(futureIsin, scenario, curve, null));
+        return new ScenarioFuture(r.theoreticalPrice(), r.ctdIsin());
+    }
+
+    private record ScenarioFuture(double theoreticalPrice, String ctdIsin) {
+    }
+
+    private static Basket scenarioBasket(Basket b, Map<String, Double> entryYields, double shiftBp,
+            String bondIsin, double spreadBp) {
+        List<DeliverableBond> repriced = new ArrayList<>();
+        for (DeliverableBond d : b.deliverables()) {
+            CashFlowSchedule s = d.schedule();
+            Double y0 = entryYields.get(d.isin());
+            if (y0 == null) {
+                throw new IllegalStateException("Entry price missing for deliverable " + d.isin());
+            }
+            int periods = CashFlowHelper.yieldPeriodsPerYear(YieldConvention.COUPON_FREQUENCY,
+                    s.compounding(), s.frequency());
+            double bp = shiftBp + (d.isin().equals(bondIsin) ? spreadBp : 0.0);
+            double clean = CashFlowHelper.calculatePrice(s.flows(), shiftedAnnualYield(y0, bp, periods),
+                    b.valuationDate(), s.daycount(), s.compounding(), s.frequency());
+            repriced.add(new DeliverableBond(d.isin(), s, clean, d.conversionFactor()));
+        }
+        return new Basket(b.currency(), b.valuationDate(), b.deliveryDate(), b.repoDaycount(), repriced);
+    }
+
+    private static void addEntryYields(Map<String, Double> yields, Basket b) {
+        for (DeliverableBond d : b.deliverables()) {
+            yields.putIfAbsent(d.isin(), annualYield(d.schedule(), d.cleanPrice(), b.valuationDate()));
+        }
+    }
+
+    /**
+     * Yield annuo composto (convenzione interna di CashFlowHelper).
+     */
+    private static double annualYield(CashFlowSchedule s, double cleanPrice, LocalDate valuationDate) {
+        return CashFlowHelper.calculateYtm(s.flows(), cleanPrice, valuationDate, s.daycount(),
+                s.compounding(), s.frequency());
+    }
+
+    /**
+     * Yield annuo dopo uno shift di bp sul yield nella convenzione con
+     * periodsPerYear capitalizzazioni.
+     */
+    private static double shiftedAnnualYield(double annualYield, double bp, int periodsPerYear) {
+        double y = CashFlowHelper.toConventionYield(annualYield, periodsPerYear) + bp * 0.0001;
+        return CashFlowHelper.toAnnualYield(y, periodsPerYear);
+    }
+
+    /**
+     * Quota residua dello scostamento quotato/teorico: 1 all'apertura, 0 alla
+     * consegna.
+     */
+    private static double decay(LocalDate date, LocalDate open, LocalDate delivery) {
+        long total = ChronoUnit.DAYS.between(open, delivery);
+        if (total <= 0) {
+            return 0.0;
+        }
+        double w = (double) ChronoUnit.DAYS.between(date, delivery) / total;
+        return Math.max(0.0, Math.min(1.0, w));
+    }
+
+    /**
+     * Paniere con il prezzo del titolo indicato sostituito (se presente).
+     */
+    private static Basket withPrice(Basket b, String isin, double cleanPrice) {
+        List<DeliverableBond> list = b.deliverables().stream()
+                .map(d -> d.isin().equals(isin)
+                        ? new DeliverableBond(d.isin(), d.schedule(), cleanPrice, d.conversionFactor()) : d)
+                .toList();
+        return new Basket(b.currency(), b.valuationDate(), b.deliveryDate(), b.repoDaycount(), list);
+    }
+
+    private Double futureQuote(BondFutureMasterData bfmd) {
+        InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getCode());
+        if (quote == null && bfmd.getIsin() != null) {
+            quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getIsin());
+        }
+        return quote != null && quote.getBid() != null && quote.getBid() > 0 ? quote.getBid() : null;
     }
 
     // ------------------------------------------------------------------------
     // -- Helper privati
     // ------------------------------------------------------------------------
+    private SecurityMasterData loadBond(String code) {
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("Bond missing");
+        }
+        SecurityMasterData smd;
+        try {
+            smd = smdDAO.findByCodeWithCashFlowAndHolidays(code);
+        } catch (NoSuchElementException ex) {
+            smd = null;
+        }
+        if (smd == null) {
+            throw new NoSuchElementException("Security not found: " + code);
+        }
+        return smd;
+    }
+
+    /**
+     * Prezzo secco indicato, altrimenti la quotazione usata per i titoli del
+     * paniere.
+     */
+    private double bondCleanPrice(SecurityMasterData smd, Double price) {
+        if (price != null && price > 0) {
+            return price;
+        }
+        InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(smd.getIsin());
+        if (quote == null) {
+            throw new IllegalArgumentException("Price missing for " + smd.getIsin());
+        }
+        return spotCleanPrice(quote);
+    }
+
+    private static double contractValue(BondFutureMasterData bfmd) {
+        Double cv = bfmd.getProduct().getContractValue();
+        if (cv == null || cv <= 0) {
+            throw new IllegalArgumentException("Contract value missing for " + bfmd.getProduct().getCode());
+        }
+        return cv;
+    }
     /**
      * Paniere e date, indipendenti dalla curva.
      */
@@ -317,11 +718,19 @@ public class BondForwardCalculator {
      * differenza trascurabile rispetto all'interesse semplice).
      */
     private static DiscountCurve singleRateCurve(double repoRate, Basket b) {
-        double tau = YieldCurve.yearFraction(b.valuationDate(), b.deliveryDate(), b.repoDaycount());
+        return singleRateCurve(repoRate, b.valuationDate(), b.deliveryDate(), b.currency(), b.repoDaycount());
+    }
+
+    /**
+     * Curva a un nodo che riproduce il tasso repo semplice tra from e to.
+     */
+    private static DiscountCurve singleRateCurve(double repoRate, LocalDate from, LocalDate to,
+            org.softcaster.core.data.Currency currency, DaycountBasis repoDaycount) {
+        double tau = YieldCurve.yearFraction(from, to, repoDaycount);
         double df = YieldCurve.discountFactorFromRate(repoRate, tau, Compounding.SIMPLE);
-        int days = (int) ChronoUnit.DAYS.between(b.valuationDate(), b.deliveryDate());
+        int days = (int) ChronoUnit.DAYS.between(from, to);
         // ADATTARE se YieldCurve richiede un tipo Currency diverso dall'entity di anagrafica
-        return YieldCurve.fromDiscountFactors(b.valuationDate(), java.util.Currency.getInstance(b.currency().getIsoCode()),
+        return YieldCurve.fromDiscountFactors(from, java.util.Currency.getInstance(currency.getIsoCode()),
                 List.of(new CurveNode(days, df, null)));
     }
 

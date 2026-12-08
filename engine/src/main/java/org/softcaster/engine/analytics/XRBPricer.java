@@ -4,6 +4,7 @@
  */
 package org.softcaster.engine.analytics;
 
+import org.softcaster.engine.cashflow.CashFlowHelper;
 import org.softcaster.engine.dto.CashFlowAnalytics;
 import org.softcaster.engine.dto.XRBInput;
 import org.softcaster.engine.dto.XRBResult;
@@ -24,7 +25,13 @@ public class XRBPricer extends AbstractFixedIncomePricer<XRBInput, XRBResult> {
         double modifiedDuration = calculateModifiedDuration(input.schedule().flows(), ytm, input.valuationDate(),
                 input.schedule().daycount(), input.schedule().compounding(), input.schedule().frequency());
 
-        // dv01
+        // calcolo interno annuo; conversione alla convenzione richiesta (es. semestrale per i BTP)
+        int periods = CashFlowHelper.yieldPeriodsPerYear(input.yieldConvention(),
+                input.schedule().compounding(), input.schedule().frequency());
+        modifiedDuration = CashFlowHelper.toConventionModifiedDuration(modifiedDuration, ytm, periods);
+        ytm = CashFlowHelper.toConventionYield(ytm, periods);
+
+        // dv01: variazione del tel quel per 1 bp del yield nella convenzione scelta
         double dv01 = (input.cleanPrice() + accruedInterest) * modifiedDuration * 0.0001;
 
         // Prepara result

@@ -17,6 +17,7 @@ import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.DeliverableAnalysis;
 import org.softcaster.engine.dto.DeliverableBond;
 import org.softcaster.engine.enums.DaycountBasis;
+import org.softcaster.engine.enums.YieldConvention;
 // + import di CashFlow e CashFlowHelper dai rispettivi package
 
 /**
@@ -123,6 +124,13 @@ public final class XRBForwardPricer implements Pricer<XRBForwardInput, XRBForwar
                 s.daycount(), s.compounding(), s.frequency());
         double modifiedDuration = CashFlowHelper.calculateModifiedDuration(s.flows(), yield, valuation,
                 s.daycount(), s.compounding(), s.frequency());
+        // CashFlowHelper capitalizza su base annua; per il CTD si usa la convenzione di
+        // mercato del titolo (es. semestrale per CGB/UST/BTP), la stessa di XRBPricer con
+        // YieldConvention.COUPON_FREQUENCY: i DV01 sono confrontabili (hedge ratio)
+        int periods = CashFlowHelper.yieldPeriodsPerYear(YieldConvention.COUPON_FREQUENCY,
+                s.compounding(), s.frequency());
+        modifiedDuration = CashFlowHelper.toConventionModifiedDuration(modifiedDuration, yield, periods);
+        yield = CashFlowHelper.toConventionYield(yield, periods);
         double dv01 = dirtySpot * modifiedDuration * BP;
         double forwardClean = dirtyForward - couponsCapitalized - accruedDelivery;
         double theoretical = forwardClean / d.conversionFactor();

@@ -9,6 +9,8 @@ import org.softcaster.easy_pricer_mds_core.calc.CashFlowInstrumentCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.BondForwardCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.FxForwardCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.OptionCalculator;
+import org.softcaster.easy_pricer_mds_core.dto.BasisTradeRequest;
+import org.softcaster.easy_pricer_mds_core.dto.BasisTradeResponse;
 import org.softcaster.easy_pricer_mds_core.dto.PricingRequest;
 import org.softcaster.easy_pricer_mds_core.dto.PricingResponse;
 import org.softcaster.easy_pricer_srv.util.CommonData;
@@ -69,6 +71,15 @@ public class ValuationRestController {
         }
     }
 
+    /**
+     * Basis trade su bond future: titolo finanziato al repo, future in
+     * copertura, scenari di rendimento e spread all'uscita.
+     */
+    @PostMapping(value = "/pricing/basis-trade", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<BasisTradeResponse> calculateBasisTrade(@RequestBody BasisTradeRequest request) {
+        return ResponseEntity.ok(bondForwardCalculator.basisTrade(request));
+    }
+
     @PostMapping(value = "/pricing/fx-future", produces = MediaType.APPLICATION_JSON_VALUE)
     @SuppressWarnings("unchecked")
     public ResponseEntity<PricingResponse> calculateFxFuturePricing(@RequestBody PricingRequest request) {
@@ -111,8 +122,8 @@ public class ValuationRestController {
         return new ResponseEntity<>(CommonData.getJsonError(message(ex)), HttpStatus.NOT_FOUND);
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<String> badRequest(IllegalArgumentException ex) {
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    public ResponseEntity<String> badRequest(RuntimeException ex) {
         return new ResponseEntity<>(CommonData.getJsonError(message(ex)), HttpStatus.BAD_REQUEST);
     }
 

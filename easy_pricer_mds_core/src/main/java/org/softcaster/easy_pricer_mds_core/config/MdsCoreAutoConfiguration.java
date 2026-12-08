@@ -57,12 +57,14 @@ public class MdsCoreAutoConfiguration {
             SecurityMasterDataDAO smdDAO,
             InstrumentQuoteDAO instrumentQuoteDAO,
             MarketDataService marketDataService,
-            XRBForwardPricer bondForwardPricer) {
+            XRBForwardPricer bondForwardPricer,
+            CashFlowInstrumentCalculator cashFlowInstrumentCalculator) {
         return new BondForwardCalculator(bondFutureMasterDataDAO,
                 smdDAO,
-                instrumentQuoteDAO, 
-                marketDataService, 
-                bondForwardPricer);
+                instrumentQuoteDAO,
+                marketDataService,
+                bondForwardPricer,
+                cashFlowInstrumentCalculator);
     }
 
     @Bean(name = "fxForwardCalculator")

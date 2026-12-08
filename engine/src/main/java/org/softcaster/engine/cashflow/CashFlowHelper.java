@@ -12,6 +12,7 @@ import org.softcaster.engine.curve.DiscountCurve;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
+import org.softcaster.engine.enums.YieldConvention;
 import org.softcaster.engine.math.MathUtil;
 
 // package e import come nel file originale
@@ -263,6 +264,73 @@ public final class CashFlowHelper {
         double pUp = pvAtYield(future, ytm + YIELD_BUMP, valuationDate, dcb, compounding, freq);
         double pDown = pvAtYield(future, ytm - YIELD_BUMP, valuationDate, dcb, compounding, freq);
         return (pUp + pDown - 2 * p0) / (YIELD_BUMP * YIELD_BUMP * p0);
+    }
+
+    // ------------------------------------------------------------------------
+    // -- Convenzione di yield e duration (YieldConvention)
+    // ------------------------------------------------------------------------
+
+    /**
+     * Capitalizzazioni l'anno del yield nella convenzione indicata: 1 = annuo,
+     * cioe' la convenzione del calcolo interno. Solo i titoli COMPOUNDED con
+     * piu' di una cedola l'anno vengono convertiti.
+     * @param convention
+     * @param compounding
+     * @param frequency
+     * @return
+     */
+    public static int yieldPeriodsPerYear(YieldConvention convention, Compounding compounding, Frequency frequency) {
+        if (convention == YieldConvention.COUPON_FREQUENCY && compounding == Compounding.COMPOUNDED
+                && frequency != null && frequency.getYearFraction() > 1) {
+            return frequency.getYearFraction();
+        }
+        return 1;
+    }
+
+    /**
+     * Yield annuo composto -> yield capitalizzato f volte l'anno:
+     * y_f = f * ((1 + y)^(1/f) - 1).
+     * @param annualYield
+     * @param periodsPerYear
+     * @return
+     */
+    public static double toConventionYield(double annualYield, int periodsPerYear) {
+        if (periodsPerYear <= 1) {
+            return annualYield;
+        }
+        return periodsPerYear * (Math.pow(1.0 + annualYield, 1.0 / periodsPerYear) - 1.0);
+    }
+
+    /**
+     * Inversa di toConventionYield: y = (1 + y_f / f)^f - 1. Da usare prima di
+     * passare a calculatePrice un yield espresso nella convenzione del titolo.
+     * @param yield
+     * @param periodsPerYear
+     * @return
+     */
+    public static double toAnnualYield(double yield, int periodsPerYear) {
+        if (periodsPerYear <= 1) {
+            return yield;
+        }
+        return Math.pow(1.0 + yield / periodsPerYear, periodsPerYear) - 1.0;
+    }
+
+    /**
+     * Duration modificata annua -> duration modificata rispetto al yield
+     * capitalizzato f volte l'anno: Macaulay = MD_annua * (1 + y), MD_f =
+     * Macaulay / (1 + y_f / f).
+     * @param annualModifiedDuration
+     * @param annualYield
+     * @param periodsPerYear
+     * @return
+     */
+    public static double toConventionModifiedDuration(double annualModifiedDuration, double annualYield,
+                                                      int periodsPerYear) {
+        if (periodsPerYear <= 1) {
+            return annualModifiedDuration;
+        }
+        double macaulay = annualModifiedDuration * (1.0 + annualYield);
+        return macaulay / (1.0 + toConventionYield(annualYield, periodsPerYear) / periodsPerYear);
     }
 
     private static void requirePositive(double pv) {
