@@ -63,7 +63,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testBondBlox();
         // testCBonds();
         //testTmx();
-        testBusinessInsider();
+        // testBusinessInsider();
+        testDivvy();
     }
 
     private void testEurext() {
@@ -337,6 +338,18 @@ public class MarketDataManagerTest implements CommandLineRunner {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
             }
             node = bi.getQuote("ftse_mib", Market.INDEXES);
+            if (node != null) {
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+        }
+    }
+
+    private void testDivvy() {
+        MarketDataManager mdm = factory.getInstance("Divvy");
+        if (mdm != null) {
+            // USX@USX-20261218-12750
+            // LGB@LGBH27
+            Node node = mdm.getQuote("CA135087U287", Market.BONDS);
             if (node != null) {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
             }

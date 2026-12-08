@@ -13,6 +13,7 @@ import org.softcaster.market_data.services.BorsaItaliana.BorsaItaliana;
 import org.softcaster.market_data.services.BusinessInsider.BusinessInsider;
 import org.softcaster.market_data.services.CBonds.CBonds;
 import org.softcaster.market_data.services.Cnbc.Cnbc;
+import org.softcaster.market_data.services.Divvy.Divvy;
 import org.softcaster.market_data.services.Ecb.Ecb;
 import org.softcaster.market_data.services.Eurext.Eurex;
 import org.softcaster.market_data.services.JPX.JapanExchangeGroup;
@@ -120,5 +121,11 @@ public class MarketDataAutoConfiguration {
     public MarketDataManagerProvider businessInsiderProvider() {
 
         return () -> new BusinessInsider();
+    }
+
+    @Bean(name = "DivvyProvider")
+    public MarketDataManagerProvider divvyProvider() {
+
+        return () -> new Divvy();
     }
 }

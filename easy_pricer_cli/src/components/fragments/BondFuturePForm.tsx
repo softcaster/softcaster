@@ -80,10 +80,18 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                 />
 
                 <div className="col-12 md:col-3">
-                    <label className="block mb-2 font-bold text-sm">Repo rate %</label>
+                    {/* con la curva: repo a termine fino alla consegna calcolato dal server (base della valuta);
+                        senza curva: tasso repo inserito a mano */}
+                    <label className="block mb-2 font-bold text-sm">{hasRepoCurve ? 'Term repo % (curve)' : 'Repo rate %'}</label>
                     <InputNumber
-                        value={data.domesticRate != null ? data.domesticRate * 100. : null}
-                        onValueChange={(e) => updateRequest('domesticRate', e.value != null ? e.value / 100. : undefined)}
+                        value={hasRepoCurve
+                            ? (results.termRepoRate != null ? results.termRepoRate * 100. : null)
+                            : (data.domesticRate != null ? data.domesticRate * 100. : null)}
+                        onValueChange={(e) => {
+                            if (!hasRepoCurve) {
+                                updateRequest('domesticRate', e.value != null ? e.value / 100. : undefined);
+                            }
+                        }}
                         disabled={hasRepoCurve}
                         mode="decimal" minFractionDigits={5} placeholder="0.00000"
                         inputStyle={{ textAlign: 'right' }}
@@ -131,6 +139,28 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                     <label className="block mb-2 font-bold text-sm">CTD DV01</label>
                     <InputNumber
                         value={results.ctdDv01}
+                        readOnly
+                        disabled
+                        mode="decimal" minFractionDigits={5} placeholder="0.00000"
+                        inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <div className="col-12 md:col-3">
+                    {/* prezzo a termine del CTD - prezzo del future x CF: vicino a zero se il future e' al fair value */}
+                    <label className="block mb-2 font-bold text-sm">CTD net basis</label>
+                    <InputNumber
+                        value={results.ctdNetBasis}
+                        readOnly
+                        disabled
+                        mode="decimal" minFractionDigits={5} placeholder="0.00000"
+                        inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <div className="col-12 md:col-3">
+                    {/* rendimento del cash-and-carry sul CTD: da confrontare con il repo a termine */}
+                    <label className="block mb-2 font-bold text-sm">CTD implied repo %</label>
+                    <InputNumber
+                        value={results.ctdImpliedRepo != null ? results.ctdImpliedRepo * 100. : null}
                         readOnly
                         disabled
                         mode="decimal" minFractionDigits={5} placeholder="0.00000"
