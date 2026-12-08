@@ -157,6 +157,10 @@ export interface BasisTradeRequest {
     rollFutureIsin?: string;
     rollDate?: Date;
     rollFutureRichness?: number;  // prezzo quotato - teorico della nuova scadenza al roll
+    // costi: prezzi = mid, ogni compravendita paga meta' spread
+    bondBidAsk?: number;          // punti di prezzo
+    futureBidAsk?: number;        // punti di prezzo
+    feePerContract?: number;      // per contratto e per lato
     yieldShiftsBp?: number[];
     spreadShiftsBp?: number[];
 }
@@ -175,7 +179,9 @@ export interface BasisTradeScenario {
     carry: number;
     futurePnl: number;
     rollFuturePnl?: number;
-    totalPnl: number;
+    totalPnl: number;      // lordo
+    costs?: number;
+    netPnl?: number;
 }
 
 export interface BasisTradeResponse {
@@ -201,6 +207,10 @@ export interface BasisTradeResponse {
     rollFutureRichness?: number;
     termRepoRate?: number;
     expectedPnlFromNetBasis?: number;
+    bondTradingCost?: number;
+    futureTradingCost?: number;
+    feeCost?: number;
+    totalCosts?: number;
     scenarios?: BasisTradeScenario[];
 }
 

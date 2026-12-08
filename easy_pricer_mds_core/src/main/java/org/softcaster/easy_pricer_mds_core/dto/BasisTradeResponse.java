@@ -49,6 +49,12 @@ public class BasisTradeResponse implements Serializable {
     // il P&L atteso a scadenza con rendimenti invariati
     public Double expectedPnlFromNetBasis;
 
+    // costi di negoziazione (negativi), uguali in tutti gli scenari
+    public Double bondTradingCost;
+    public Double futureTradingCost;
+    public Double feeCost;
+    public Double totalCosts;
+
     public List<Scenario> scenarios = new ArrayList<>();
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -70,6 +76,10 @@ public class BasisTradeResponse implements Serializable {
         public Double carry;
         public Double futurePnl;
         public Double rollFuturePnl;
+        // al lordo dei costi
         public Double totalPnl;
+        public Double costs;
+        // totalPnl + costs
+        public Double netPnl;
     }
 }

@@ -37,6 +37,13 @@ public class BasisTradeRequest implements Serializable {
     // prezzo quotato - prezzo teorico della nuova scadenza al roll (0 = al fair value)
     public Double rollFutureRichness = null;
 
+    // costi di negoziazione (null = 0). Prezzi indicati = mid: ogni compravendita paga meta' spread.
+    // denaro/lettera del titolo e del future, in punti di prezzo (per 100 di nominale)
+    public Double bondBidAsk = null;
+    public Double futureBidAsk = null;
+    // commissione per contratto e per lato (in valuta)
+    public Double feePerContract = null;
+
     // scenari all'uscita (fino ad allora, roll compreso, rendimenti invariati): shift parallelo
     // dei rendimenti (bp, convenzione semestrale) e spread del titolo rispetto al paniere (bp)
     public List<Double> yieldShiftsBp = null;

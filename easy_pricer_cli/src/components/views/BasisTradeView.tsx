@@ -187,6 +187,23 @@ const BasisTradeView = () => {
                             </button>
                         )}
                     </div>
+
+                    {/* costi: i prezzi sono mid, ogni compravendita paga meta' spread */}
+                    <div className="col-12 md:col-3">
+                        <label className="block mb-2 font-bold text-sm">Bond bid/ask (price)</label>
+                        <InputNumber value={request.bondBidAsk ?? null} onValueChange={(e) => update('bondBidAsk', e.value ?? undefined)}
+                            mode="decimal" minFractionDigits={2} maxFractionDigits={4} min={0} inputStyle={{ textAlign: 'right' }} />
+                    </div>
+                    <div className="col-12 md:col-3">
+                        <label className="block mb-2 font-bold text-sm">Future bid/ask (price)</label>
+                        <InputNumber value={request.futureBidAsk ?? null} onValueChange={(e) => update('futureBidAsk', e.value ?? undefined)}
+                            mode="decimal" minFractionDigits={2} maxFractionDigits={4} min={0} inputStyle={{ textAlign: 'right' }} />
+                    </div>
+                    <div className="col-12 md:col-3">
+                        <label className="block mb-2 font-bold text-sm">Fee per contract per side</label>
+                        <InputNumber value={request.feePerContract ?? null} onValueChange={(e) => update('feePerContract', e.value ?? undefined)}
+                            mode="decimal" minFractionDigits={2} maxFractionDigits={2} min={0} inputStyle={{ textAlign: 'right' }} />
+                    </div>
                 </div>
             </div>
 
@@ -215,6 +232,9 @@ const BasisTradeView = () => {
                         {result.expectedPnlFromNetBasis != null && (
                             <OutputField label="Expected P&L from net basis" value={fmt(result.expectedPnlFromNetBasis, 0)} />
                         )}
+                        <OutputField label="Costs: bond / future / fees"
+                            value={`${fmt(result.bondTradingCost, 0)} / ${fmt(result.futureTradingCost, 0)} / ${fmt(result.feeCost, 0)}`} />
+                        <OutputField label="Total costs" value={fmt(result.totalCosts, 0)} />
                     </div>
 
                     <DataTable value={scenarios} size="small" stripedRows className="mt-3">
@@ -229,12 +249,15 @@ const BasisTradeView = () => {
                         <Column header="Repo cost" body={pnlBody('financingCost')} />
                         <Column header="Future P&L" body={pnlBody('futurePnl')} />
                         {rollUsed && <Column header="Roll future P&L" body={pnlBody('rollFuturePnl')} />}
-                        <Column header="Total P&L" body={pnlBody('totalPnl')} className="font-bold" />
+                        <Column header="Gross P&L" body={pnlBody('totalPnl')} />
+                        <Column header="Costs" body={pnlBody('costs')} />
+                        <Column header="Net P&L" body={pnlBody('netPnl')} className="font-bold" />
                     </DataTable>
                     <p className="text-sm text-600 mt-2">
                         Yields stay at entry levels until exit (roll included); shifts and spread apply at exit.
-                        The future's quoted rich/cheap at entry fades linearly to delivery. Margin funding, costs and
-                        bid/ask are ignored.
+                        The future's quoted rich/cheap at entry fades linearly to delivery. Prices are taken as mid:
+                        each trade pays half the bid/ask; fees are charged per contract on every open and close.
+                        Margin funding is ignored.
                     </p>
                 </div>
             )}

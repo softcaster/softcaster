@@ -439,6 +439,16 @@ public class BondForwardCalculator {
         int bondPeriods = CashFlowHelper.yieldPeriodsPerYear(YieldConvention.COUPON_FREQUENCY,
                 bs.compounding(), bs.frequency());
 
+        // costi: meta' spread a ogni compravendita (titolo: ingresso e uscita; future: apertura e
+        // chiusura di ogni scadenza), commissione per contratto e per lato
+        double bondBidAsk = nonNegative(req.bondBidAsk, "Bond bid/ask");
+        double futureBidAsk = nonNegative(req.futureBidAsk, "Future bid/ask");
+        double fee = nonNegative(req.feePerContract, "Fee per contract");
+        resp.bondTradingCost = -bondBidAsk * Math.abs(nominal) / 100.0;
+        resp.futureTradingCost = -futureBidAsk / 100.0 * (Math.abs(n1) * cv1 + Math.abs(n2) * cv2);
+        resp.feeCost = -2.0 * fee * (Math.abs(n1) + Math.abs(n2));
+        resp.totalCosts = resp.bondTradingCost + resp.futureTradingCost + resp.feeCost;
+
         List<Double> yieldShifts = req.yieldShiftsBp == null || req.yieldShiftsBp.isEmpty()
                 ? DEFAULT_YIELD_SHIFTS_BP : req.yieldShiftsBp;
         List<Double> spreadShifts = req.spreadShiftsBp == null || req.spreadShiftsBp.isEmpty()
@@ -481,6 +491,8 @@ public class BondForwardCalculator {
                     total += s.rollFuturePnl;
                 }
                 s.totalPnl = total;
+                s.costs = resp.totalCosts;
+                s.netPnl = total + resp.totalCosts;
                 resp.scenarios.add(s);
             }
         }
@@ -526,6 +538,16 @@ public class BondForwardCalculator {
             repriced.add(new DeliverableBond(d.isin(), s, clean, d.conversionFactor()));
         }
         return new Basket(b.currency(), b.valuationDate(), b.deliveryDate(), b.repoDaycount(), repriced);
+    }
+
+    private static double nonNegative(Double value, String name) {
+        if (value == null) {
+            return 0.0;
+        }
+        if (value < 0) {
+            throw new IllegalArgumentException(name + " must not be negative");
+        }
+        return value;
     }
 
     private static void addEntryYields(Map<String, Double> yields, Basket b) {
