@@ -29,6 +29,7 @@ import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.CurveNodeType;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.OffsetType;
+import org.softcaster.engine.utils.ThirtySecondsPrice;
 import org.softcaster.market_data.core.Data;
 import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.MarketDataProviderException;
@@ -202,14 +203,13 @@ public class CmeGroup implements MarketDataManager {
 
     private double parseQuote(String quote) throws ParseException {
         if (quote.contains("'")) {
-            // Logica specifica per i BOND (ZB, ZN, ZF)
-            String[] tokens = quote.split("'");
-            // Parte intera
-            double handle = Converter.toDouble(tokens[0], false);
-            // 32-esimi
-            double thirtySeconds = Converter.toDouble(tokens[1].replace("+", ""), false);
-            double fraction = quote.contains("+") ? (thirtySeconds / 32.0) + (0.5 / 32.0) : (thirtySeconds / 32.0);
-            return (handle + fraction);
+            // future su Treasury (ZT, ZF, ZN, ZB...): 32esimi, con frazione di 32esimo nella terza cifra
+            // (104'232 = 104 + 23,25/32)
+            try {
+                return ThirtySecondsPrice.parse(quote);
+            } catch (IllegalArgumentException ex) {
+                throw new ParseException(ex.getMessage(), 0);
+            }
         } else {
             // Logica per VALUTE (6E) o INDICI (ES)
             return Converter.toDouble(quote, false);

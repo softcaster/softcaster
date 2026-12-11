@@ -164,6 +164,7 @@ public class BondDlg extends javax.swing.JDialog {
         tableCF = new ZebraTable();
         btnPanel = new javax.swing.JPanel();
         btnGenerateCF = new javax.swing.JButton();
+        chkEndOfMonth = new javax.swing.JCheckBox();
         filler2 = new javax.swing.Box.Filler(new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0));
         btnSave = new javax.swing.JButton();
         btnCancel = new javax.swing.JButton();
@@ -824,6 +825,10 @@ public class BondDlg extends javax.swing.JDialog {
 
         cashFlowPanel.add(scrollPaneCF, java.awt.BorderLayout.CENTER);
 
+        chkEndOfMonth.setText("End-of-month rule (Generate CF)");
+        chkEndOfMonth.setToolTipText("Coupon dates at month end when maturity is the last day of the month (US Treasuries). Leave unchecked for BTPs.");
+        cashFlowPanel.add(chkEndOfMonth, java.awt.BorderLayout.NORTH);
+
         tabbedPane.addTab("Cash Flows", cashFlowPanel);
 
         gridBagConstraints = new java.awt.GridBagConstraints();
@@ -996,7 +1001,8 @@ public class BondDlg extends javax.swing.JDialog {
                         org.softcaster.engine.enums.Frequency.SEMI_ANNUAL,
                         org.softcaster.engine.enums.BusinessDayConvention.FORWARD,
                         org.softcaster.engine.enums.DaycountBasis.ACT_ACT_ICMA,
-                        null);
+                        null,
+                        chkEndOfMonth.isSelected());
 
                 double redemptionPrice;
                 redemptionPrice = Converter.toDouble(txtRedempionPrice.getText(), false);
@@ -1053,6 +1059,7 @@ public class BondDlg extends javax.swing.JDialog {
     private javax.swing.JPanel btnPanel;
     private javax.swing.JButton btnSave;
     private javax.swing.JPanel cashFlowPanel;
+    private javax.swing.JCheckBox chkEndOfMonth;
     private javax.swing.JComboBox<AmortizationSchedule> cbAmortSched;
     protected javax.swing.JComboBox<Compounding> cbCompounding;
     private javax.swing.JComboBox<Currency> cbCurrency;
@@ -1130,6 +1137,9 @@ public class BondDlg extends javax.swing.JDialog {
         setUpCombos();
         setUpSpinner();
 
+        // titolo nuovo: rimborso in unica soluzione a scadenza
+        cbAmortSched.setSelectedItem(AmortizationSchedule.IOL);
+
         if (bean != null) {
             isInsert = false;
             txtIsin.setText(bean.getSecurityMasterData().getIsin());
@@ -1151,6 +1161,7 @@ public class BondDlg extends javax.swing.JDialog {
             accrDaycount.setSelectedItem(bean.getSecurityMasterData().getAccrualDaycount());
             cbFrequency.setSelectedItem(bean.getSecurityMasterData().getFrequency());
             cbRollConv.setSelectedItem(bean.getSecurityMasterData().getRollConvention());
+            cbAmortSched.setSelectedItem(bean.getSecurityMasterData().getAmortizationSchedule());
             cbForm.setSelectedItem(bean.getSecurityMasterData().getForm());
             cbToi.setSelectedItem(bean.getSecurityMasterData().getTypeOfInterest());
             cbToi.setSelectedItem(bean.getSecurityMasterData().getTypeOfInterest());
@@ -1164,6 +1175,10 @@ public class BondDlg extends javax.swing.JDialog {
                 txtCoupon, txtIssueDate, txtExpiryDate, txtFirstCpMaturity, txtFirstCpRate, txtNominalValue);
 
         initTable();
+
+        // regola di fine mese: proposta per i titoli in USD (Treasury), modificabile a mano
+        updateEndOfMonthDefault();
+        cbCurrency.addActionListener(e -> updateEndOfMonthDefault());
 
         // gestione bottone Generate CF
         btnGenerateCF.setVisible(false);
@@ -1184,6 +1199,11 @@ public class BondDlg extends javax.swing.JDialog {
         cbToi.setEnabled(false);
 
         removeTabIndex();
+    }
+
+    private void updateEndOfMonthDefault() {
+        Currency currency = (Currency) cbCurrency.getSelectedItem();
+        chkEndOfMonth.setSelected(currency != null && "USD".equals(currency.getIsoCode()));
     }
 
     protected void removeTabIndex() {
