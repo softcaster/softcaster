@@ -2008,8 +2008,16 @@ CREATE TABLE public.master_data (
     business_days integer DEFAULT 2 NOT NULL,
     asset_class integer NOT NULL,
     multiplier numeric(28,10) DEFAULT 1 NOT NULL,
-    description character varying(255) DEFAULT ''::character varying
+    description character varying(255) DEFAULT ''::character varying,
+    price_display integer DEFAULT 1 NOT NULL
 );
+
+
+--
+-- Name: COLUMN master_data.price_display; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.master_data.price_display IS 'Price display: 1 = decimal, 2 = 32nds (US Treasuries, CME T-Note/T-Bond futures)';
 
 
 --

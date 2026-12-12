@@ -19,6 +19,7 @@ import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Form;
+import org.softcaster.engine.enums.PriceDisplay;
 import org.softcaster.engine.enums.Frequency;
 import org.softcaster.engine.enums.RollConvention;
 import org.softcaster.engine.enums.TypeOfInterest;
@@ -83,6 +84,8 @@ public class BondFutureDlg extends javax.swing.JDialog {
         txtLastTradingDate = new javax.swing.JTextField();
         jLabel13 = new javax.swing.JLabel();
         txtDeliveryDate = new javax.swing.JTextField();
+        jLabel14 = new javax.swing.JLabel();
+        cbPriceDisplay = new javax.swing.JComboBox<>();
         filler1 = new javax.swing.Box.Filler(new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0), new java.awt.Dimension(0, 0));
         additionalPanel = new javax.swing.JPanel();
         jLabel9 = new javax.swing.JLabel();
@@ -341,6 +344,24 @@ public class BondFutureDlg extends javax.swing.JDialog {
         gridBagConstraints.weightx = 1.0;
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         fieldPanel.add(txtDeliveryDate, gridBagConstraints);
+
+        jLabel14.setText("Price Display");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 8;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 0.5;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        fieldPanel.add(jLabel14, gridBagConstraints);
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 9;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        fieldPanel.add(cbPriceDisplay, gridBagConstraints);
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 10;
@@ -539,6 +560,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
     private javax.swing.JButton btnSave;
     private javax.swing.JComboBox<Currency> cbCurrency;
     private javax.swing.JComboBox<DaycountBasis> cbDaycount;
+    private javax.swing.JComboBox<PriceDisplay> cbPriceDisplay;
     private javax.swing.JComboBox<BondFutureProduct> cbProduct;
     private javax.swing.JComboBox<SettlementType> cbSettlementType;
     private javax.swing.JPanel fieldPanel;
@@ -550,6 +572,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
     private javax.swing.JLabel jLabel11;
     private javax.swing.JLabel jLabel12;
     private javax.swing.JLabel jLabel13;
+    private javax.swing.JLabel jLabel14;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
@@ -575,6 +598,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
         setUpCurrencyCombo();
         setUpDaycountCombo();
         setUpSettlementCombo();
+        cbPriceDisplay.setModel(new DefaultComboBoxModel<>(PriceDisplay.values()));
         FutureProductHelper.setUpProductCombo(cbProduct, masterDataFacade.getFutureProductDAO(), BondFutureProduct.class);
         FutureProductHelper.lock(txtContractValue, txtTickSize, txtInitMargin, cbCurrency, cbDaycount, cbSettlementType);
 
@@ -590,6 +614,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
                     : new Date(java.sql.Date.valueOf(bean.getBondFutureMasterData().getDeliveryLocalDate())).toString());
             FutureProductHelper.selectById(cbProduct, bean.getBondFutureMasterData().getProduct().getIdFutureProduct(),
                     BondFutureProduct::getIdFutureProduct);
+            cbPriceDisplay.setSelectedItem(bean.getBondFutureMasterData().getPriceDisplay());
         }
         showProduct();
 
@@ -610,6 +635,25 @@ public class BondFutureDlg extends javax.swing.JDialog {
         // daycount della testata (ACT/360 per i future sui tassi Euribor, SOFR, SARON)
         cbDaycount.setSelectedItem(p == null ? null : p.getDaycount());
         FutureProductHelper.selectById(cbCurrency, p == null ? null : p.getCurrency().getIdCurrency(), Currency::getIdCurrency);
+        if (isInsert) {
+            cbPriceDisplay.setSelectedItem(lastPriceDisplay(p));
+        }
+    }
+
+    /**
+     * Nuova scadenza: formato del prezzo dell'ultima scadenza della stessa
+     * testata (32esimi per ZF), decimali se e' la prima.
+     */
+    private PriceDisplay lastPriceDisplay(BondFutureProduct product) {
+        if (product == null) {
+            return PriceDisplay.DECIMAL;
+        }
+        return masterDataFacade.getBondFutureMasterDataDAO().findAll().stream()
+                .filter(f -> f.getProduct() != null
+                && product.getIdFutureProduct().equals(f.getProduct().getIdFutureProduct()))
+                .max(java.util.Comparator.comparing(BondFutureMasterData::getMaturityDate))
+                .map(BondFutureMasterData::getPriceDisplay)
+                .orElse(PriceDisplay.DECIMAL);
     }
 
     private void setUpCurrencyCombo() {
@@ -691,6 +735,7 @@ public class BondFutureDlg extends javax.swing.JDialog {
             bfmd.setLastTradingLocalDate(new Date(txtLastTradingDate.getText()).sqlDate().toLocalDate());
             // consegna: vuota per i future che liquidano all'expiry (MBTP), data scelta per il CGB
             bfmd.setDeliveryDate(txtDeliveryDate.getText().isBlank() ? null : new Date(txtDeliveryDate.getText()).sqlDate());
+            bfmd.setPriceDisplay((PriceDisplay) cbPriceDisplay.getSelectedItem());
             // valuta, asset class, business days e multiplier vengono dalla testata
             BondFutureProduct product = (BondFutureProduct) cbProduct.getSelectedItem();
             bfmd.setProduct(product);

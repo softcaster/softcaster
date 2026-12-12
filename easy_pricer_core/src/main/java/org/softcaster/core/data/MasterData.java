@@ -2,6 +2,7 @@ package org.softcaster.core.data;
 
 import java.io.Serializable;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -21,6 +22,8 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.softcaster.core.data.converters.PriceDisplayConverter;
+import org.softcaster.engine.enums.PriceDisplay;
 
 /**
  * Strumento negoziabile: dati comuni a tutte le anagrafiche.
@@ -104,6 +107,19 @@ public class MasterData implements Serializable {
     @JdbcTypeCode(Types.NUMERIC)
     @Column(name = "multiplier")
     private Double multiplier;
+
+    // formato di visualizzazione del prezzo: decimali o 32esimi (Treasury USA, future CME)
+    @Convert(converter = PriceDisplayConverter.class)
+    @Column(name = "price_display", nullable = false)
+    private PriceDisplay priceDisplay = PriceDisplay.DECIMAL;
+
+    public PriceDisplay getPriceDisplay() {
+        return priceDisplay;
+    }
+
+    public void setPriceDisplay(PriceDisplay priceDisplay) {
+        this.priceDisplay = priceDisplay == null ? PriceDisplay.DECIMAL : priceDisplay;
+    }
 
     public Integer getIdMasterData() {
         return idMasterData;

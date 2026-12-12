@@ -22,6 +22,8 @@ export interface PricingRequest {
     hedgeIsin?: string;        // titolo coperto; vuoto = nessuna copertura
     hedgeNominal?: number;     // positivo = posizione lunga (future da vendere)
     hedgePrice?: number;       // prezzo secco; vuoto = quotazione in anagrafica
+    // bond future: volatilita' normale dei rendimenti (bp/anno) per l'opzione di qualita'; vuoto = non calcolata
+    yieldVolatilityBp?: number;
     // bond: 'ANNUAL' (default, rendimento effettivo come Borsa Italiana) o 'COUPON_FREQUENCY' (semestrale per i BTP)
     yieldConvention?: 'ANNUAL' | 'COUPON_FREQUENCY';
     // opzioni: referencePrice = prezzo del sottostante (future, cambio, prezzo secco del titolo)
@@ -55,6 +57,15 @@ export interface PricingResponse {
     ctdNetBasis?: number;
     ctdImpliedRepo?: number;
     futureDv01?: number;
+    // bond future: opzione di qualita' del venditore (con yieldVolatilityBp)
+    yieldVolatilityBp?: number;
+    deliveryOptionValue?: number;
+    optionAdjustedPrice?: number;
+    optionAdjustedBasis?: number;   // quotato - corretto: > 0 future caro, < 0 a buon mercato
+    futureDv01OptionAdjusted?: number;
+    // formato del prezzo dello strumento in anagrafica: 'DECIMAL' o '32NDS'
+    priceDisplay?: string;
+    ctdProbabilities?: { isin: string; probability: number }[];
     // bond future: copertura del titolo hedgeIsin (yield semestrale come il CTD)
     hedgeIsin?: string;
     hedgePrice?: number;

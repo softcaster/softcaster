@@ -33,6 +33,8 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
 
     // con la curva repo selezionata il server ignora il tasso repo
     const hasRepoCurve = !!data.domesticRCurve;
+    // formato del prezzo dall'anagrafica del contratto (Treasury futures CME: 32esimi)
+    const thirtySeconds = results.priceDisplay === '32NDS';
 
     // Funzione helper per aggiornare Isin e Issue description
     const updateIsin = (value: any) => {
@@ -201,6 +203,42 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                 </div>
             </div>
 
+            {/* Opzione di qualita' del venditore (consegna fisica): rendimenti del paniere spostati in
+                parallelo fino alla consegna con volatilita' normale; vuoto = non calcolata */}
+            <h4 className="mt-4 mb-2">Delivery option (quality)</h4>
+            <div className="grid p-fluid align-items-end">
+                <div className="col-12 md:col-3">
+                    <label className="block mb-2 font-bold text-sm">Yield volatility (bp/year)</label>
+                    <InputNumber
+                        value={data.yieldVolatilityBp ?? null}
+                        onValueChange={(e) => updateRequest('yieldVolatilityBp', e.value ?? undefined)}
+                        mode="decimal" maxFractionDigits={1} placeholder="e.g. 90 (empty = not computed)"
+                        inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <OutputField label="Option value" value={results.deliveryOptionValue} digits={5} />
+                {/* 32esimi solo per i contratti quotati cosi' in anagrafica (price_display) */}
+                {thirtySeconds && <OutputField label="Option value (32nds)"
+                    value={results.deliveryOptionValue != null ? results.deliveryOptionValue * 32. : undefined} digits={2} />}
+                <OutputField label="Option-adjusted price" value={results.optionAdjustedPrice} digits={5} />
+                <OutputField label="Quoted - adjusted (+ rich, - cheap)" value={results.optionAdjustedBasis} digits={5} />
+                {thirtySeconds && <OutputField label="Quoted - adjusted (32nds)"
+                    value={results.optionAdjustedBasis != null ? results.optionAdjustedBasis * 32. : undefined} digits={2} />}
+                <OutputField label="Future DV01 (option-adjusted)" value={results.futureDv01OptionAdjusted} digits={5} />
+                <div className="col-12 md:col-3">
+                    <label className="block mb-2 font-bold text-sm">CTD probability at delivery</label>
+                    <InputText
+                        value={(results.ctdProbabilities ?? [])
+                            .filter(p => p.probability >= 0.0005)
+                            .sort((a, b) => b.probability - a.probability)
+                            .map(p => `${p.isin} ${(p.probability * 100).toFixed(1)}%`)
+                            .join(', ')}
+                        readOnly
+                        disabled
+                        className="w-full" />
+                </div>
+            </div>
+
             {/* Copertura DV01 di una posizione in BTP: HR = DV01 titolo / DV01 CTD x CF.
                 Il server valuta il titolo con yield semestrale, la stessa convenzione del CTD. */}
             <h4 className="mt-4 mb-2">DV01 hedge</h4>
@@ -219,7 +257,7 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                     <InputNumber
                         value={data.hedgeNominal ?? null}
                         onValueChange={(e) => updateRequest('hedgeNominal', e.value ?? undefined)}
-                        mode="decimal" maxFractionDigits={0} placeholder="10,000,000"
+                        mode="decimal" maxFractionDigits={0} placeholder="e.g. 10,000,000 (empty = no hedge)"
                         inputStyle={{ textAlign: 'right' }}
                         className="w-full" />
                 </div>

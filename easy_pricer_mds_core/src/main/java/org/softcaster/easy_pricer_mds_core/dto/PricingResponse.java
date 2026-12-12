@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
 import java.util.List;
 import org.softcaster.engine.cashflow.AmortizedCostPeriod;
+import org.softcaster.engine.dto.DeliveryOptionResult;
 
 /**
  * Risposta di pricing unica per tutti gli strumenti. Ogni calcolatore
@@ -48,6 +49,20 @@ public class PricingResponse implements Serializable {
     public Double ctdImpliedRepo = null;
     // DV01 del future (DV01 del CTD / CF)
     public Double futureDv01 = null;
+    // formato del prezzo dello strumento (PriceDisplay.code: "DECIMAL" o "32NDS")
+    public String priceDisplay = null;
+    // bond future: opzione di qualita' del venditore (solo con yieldVolatilityBp nella request)
+    public Double yieldVolatilityBp = null;
+    // valore dell'opzione in punti di prezzo del future
+    public Double deliveryOptionValue = null;
+    // prezzo teorico al netto dell'opzione
+    public Double optionAdjustedPrice = null;
+    // prezzo quotato - prezzo corretto: > 0 future caro, < 0 a buon mercato (null senza quotazione)
+    public Double optionAdjustedBasis = null;
+    // DV01 del future corretto per i possibili cambi di CTD
+    public Double futureDv01OptionAdjusted = null;
+    // probabilita' di ciascun titolo del paniere di essere il CTD alla consegna
+    public List<DeliveryOptionResult.CtdProbability> ctdProbabilities = null;
     // bond future: copertura DV01 del titolo hedgeIsin (convenzione semestrale come il CTD)
     public String hedgeIsin = null;
     public Double hedgePrice = null;

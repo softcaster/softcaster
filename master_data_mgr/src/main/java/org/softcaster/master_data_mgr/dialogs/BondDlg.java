@@ -37,6 +37,7 @@ import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.cashflow.PaymentPeriod;
 import org.softcaster.engine.enums.AccrualScheduleType;
 import org.softcaster.engine.enums.AmortizationSchedule;
+import org.softcaster.engine.enums.PriceDisplay;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.CouponProjectionMethod;
@@ -135,6 +136,8 @@ public class BondDlg extends javax.swing.JDialog {
         jLabel17 = new javax.swing.JLabel();
         cbToi = new javax.swing.JComboBox<>();
         cbAmortSched = new javax.swing.JComboBox<>();
+        jLabel30 = new javax.swing.JLabel();
+        cbPriceDisplay = new javax.swing.JComboBox<>();
         jLabel23 = new javax.swing.JLabel();
         accrDaycount = new javax.swing.JComboBox<>();
         jLabel29 = new javax.swing.JLabel();
@@ -631,6 +634,24 @@ public class BondDlg extends javax.swing.JDialog {
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         additionalPanel.add(cbCompounding, gridBagConstraints);
 
+        jLabel30.setText("Price Display");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 6;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        additionalPanel.add(jLabel30, gridBagConstraints);
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 1;
+        gridBagConstraints.gridy = 7;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        additionalPanel.add(cbPriceDisplay, gridBagConstraints);
+
         tabbedPane.addTab("Additional", additionalPanel);
 
         idxPanel.setBorder(javax.swing.BorderFactory.createEmptyBorder(10, 1, 1, 1));
@@ -1061,6 +1082,8 @@ public class BondDlg extends javax.swing.JDialog {
     private javax.swing.JPanel cashFlowPanel;
     private javax.swing.JCheckBox chkEndOfMonth;
     private javax.swing.JComboBox<AmortizationSchedule> cbAmortSched;
+    private javax.swing.JComboBox<PriceDisplay> cbPriceDisplay;
+    private javax.swing.JLabel jLabel30;
     protected javax.swing.JComboBox<Compounding> cbCompounding;
     private javax.swing.JComboBox<Currency> cbCurrency;
     private javax.swing.JComboBox<DaycountBasis> cbDaycount;
@@ -1139,6 +1162,9 @@ public class BondDlg extends javax.swing.JDialog {
 
         // titolo nuovo: rimborso in unica soluzione a scadenza
         cbAmortSched.setSelectedItem(AmortizationSchedule.IOL);
+        // prezzo in decimali; 32esimi per i Treasury USA
+        cbPriceDisplay.setModel(new javax.swing.DefaultComboBoxModel<>(PriceDisplay.values()));
+        cbPriceDisplay.setSelectedItem(PriceDisplay.DECIMAL);
 
         if (bean != null) {
             isInsert = false;
@@ -1166,6 +1192,7 @@ public class BondDlg extends javax.swing.JDialog {
             cbToi.setSelectedItem(bean.getSecurityMasterData().getTypeOfInterest());
             cbToi.setSelectedItem(bean.getSecurityMasterData().getTypeOfInterest());
             cbCompounding.setSelectedItem(bean.getSecurityMasterData().getCompounding());
+            cbPriceDisplay.setSelectedItem(bean.getSecurityMasterData().getPriceDisplay());
             txtNominalValue.setText(Converter.fromDouble(bean.getSecurityMasterData().getNominalValue()));
             spinnerBD.setValue(bean.getSecurityMasterData().getBusinessDays());
         }
@@ -1351,6 +1378,7 @@ public class BondDlg extends javax.swing.JDialog {
             smd.setAccrualDaycount((DaycountBasis) accrDaycount.getSelectedItem());
             smd.setAccrualScheduleType(AccrualScheduleType.NONE);
             smd.setAmortizationSchedule((AmortizationSchedule) cbAmortSched.getSelectedItem());
+            smd.setPriceDisplay((PriceDisplay) cbPriceDisplay.getSelectedItem());
             smd.setForm((Form) cbForm.getSelectedItem());
             smd.setFrequency((Frequency) cbFrequency.getSelectedItem());
             smd.setRollConvention((RollConvention) cbRollConv.getSelectedItem());

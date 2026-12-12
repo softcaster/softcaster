@@ -37,6 +37,9 @@ public class PricingRequest implements Serializable {
     public Double foreignRate = null;
     public String foreignRCurve = "";
     public LocalDate maturityDate = null;
+    // bond future: volatilita' normale annua dei rendimenti in punti base (es. 90) per l'opzione
+    // di qualita' del venditore; null o 0 = nessun calcolo dell'opzione
+    public Double yieldVolatilityBp = null;
 
     // -- bond future: copertura DV01 di una posizione in titoli (facoltativa)
     // titolo coperto; vuoto = nessuna copertura

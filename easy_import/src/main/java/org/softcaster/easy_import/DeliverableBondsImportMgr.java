@@ -7,7 +7,6 @@ package org.softcaster.easy_import;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.text.ParseException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -20,7 +19,6 @@ import java.util.Map;
 import java.util.Set;
 import org.softcaster.commons.imports.CsvImport;
 import org.softcaster.commons.imports.ImportConfig;
-import org.softcaster.commons.utils.Converter;
 import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.core.data.BondFutureMasterData;
 import org.softcaster.core.data.BondFutureMasterDataDAO;
@@ -33,6 +31,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Import del paniere consegnabile dei bond future da deliverable_bonds.csv.
+ *
+ * Formato rigido: separatore ';', punto decimale, date yyyyMMdd. Un file separato da virgole
+ * ferma l'import; righe incomplete e numeri con la virgola sono segnalati come errore.
  *
  * Colonne (separatore ';', prima riga di intestazione): [0] codice testata
  * (es. MBTP) [1] ISIN della scadenza del future [2] ultimo giorno di
@@ -95,11 +96,19 @@ public class DeliverableBondsImportMgr implements IImportMgr {
         try {
             CsvImport csvImport = new CsvImport();
             csvImport.startImport(config);
-            Map<String, List<String[]>> rowsByFuture = groupByFuture(csvImport.getBuffer());
+            List<String[]> buffer = csvImport.getBuffer();
+            checkSeparator(buffer);
+
+            List<Integer> skippedRows = new ArrayList<>();
+            Map<String, List<String[]>> rowsByFuture = groupByFuture(buffer, skippedRows);
 
             int total = rowsByFuture.size();
             int current = 0;
             List<String> errors = new ArrayList<>();
+            if (!skippedRows.isEmpty()) {
+                errors.add(skippedRows.size() + " incomplete rows ignored (expected " + MIN_COLUMNS
+                        + " fields separated by ';'): rows " + skippedRows);
+            }
 
             for (Map.Entry<String, List<String[]>> entry : rowsByFuture.entrySet()) {
                 String futureCode = entry.getKey();
@@ -153,24 +162,19 @@ public class DeliverableBondsImportMgr implements IImportMgr {
         bfmd.getDeliverables().forEach(d -> existing.add(d.getIsin()));
 
         for (String[] s : rows) {
-            try {
-                String isin = s[COL_ISIN].trim();
-                if (!existing.add(isin)) {
-                    continue;                            // gia' nel paniere
-                }
-                DeliverableBonds deliverable = new DeliverableBonds();
-                // la FK master_data e' valorizzata da Hibernate tramite il @JoinColumn della scadenza
-                deliverable.setIsin(isin);
-                deliverable.setBondCf(Converter.toDouble(s[COL_CF].trim(), false));
-                deliverable.setExpirationDate(decodeDate(s[COL_EXPIRY].trim()));
-                deliverable.setCouponRate(Converter.toDouble(s[COL_COUPON].trim(), false));
-                deliverable.setBondMaturity(decodeDate(s[COL_MATURITY].trim()));
-                bfmd.getDeliverables().add(deliverable);
+            String isin = s[COL_ISIN].trim();
+            if (!existing.add(isin)) {
+                continue;                                // gia' nel paniere
             }
+            DeliverableBonds deliverable = new DeliverableBonds();
+            // la FK master_data e' valorizzata da Hibernate tramite il @JoinColumn della scadenza
+            deliverable.setIsin(isin);
+            deliverable.setBondCf(decodeNumber(s[COL_CF], "conversion factor of " + isin));
+            deliverable.setExpirationDate(decodeDate(s[COL_EXPIRY].trim()));
+            deliverable.setCouponRate(decodeNumber(s[COL_COUPON], "coupon of " + isin));
+            deliverable.setBondMaturity(decodeDate(s[COL_MATURITY].trim()));
+            bfmd.getDeliverables().add(deliverable);
             // nessun save esplicito: l'entity e' gestita e le modifiche vengono scritte al commit
-            catch (ParseException ex) {
-                System.getLogger(DeliverableBondsImportMgr.class.getName()).log(System.Logger.Level.ERROR, (String) null, ex);
-            }
         }
     }
 
@@ -216,17 +220,64 @@ public class DeliverableBondsImportMgr implements IImportMgr {
      * Salta l'intestazione e le righe incomplete, raggruppa per codice future
      * mantenendo l'ordine del file.
      */
-    private static Map<String, List<String[]>> groupByFuture(List<String[]> rows) {
+    private static Map<String, List<String[]>> groupByFuture(List<String[]> rows, List<Integer> skippedRows) {
         Map<String, List<String[]>> result = new LinkedHashMap<>();
         for (int i = 1; i < rows.size(); i++) {      // riga 0 = intestazione
             String[] s = rows.get(i);
+            if (isBlankRow(s)) {
+                continue;                                // riga vuota (es. a fine file): non e' un errore
+            }
             if (s.length < MIN_COLUMNS || s[COL_FUTURE].isBlank() || s[COL_ISIN].isBlank()) {
                 LoggerMgr.logError("deliverable_bonds.csv: riga " + (i + 1) + " incompleta, ignorata");
+                skippedRows.add(i + 1);
                 continue;
             }
             result.computeIfAbsent(s[COL_FUTURE].trim(), k -> new ArrayList<>()).add(s);
         }
         return result;
+    }
+
+    private static boolean isBlankRow(String[] s) {
+        for (String field : s) {
+            if (field != null && !field.isBlank()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Il file deve essere separato da ';' con il punto decimale. Un'intestazione letta come
+     * campo unico che contiene virgole indica un file risalvato con la virgola come separatore
+     * (es. da un foglio di calcolo in italiano): l'import si ferma senza caricare nulla.
+     */
+    private static void checkSeparator(List<String[]> rows) {
+        if (rows.isEmpty()) {
+            throw new IllegalStateException("deliverable_bonds.csv is empty");
+        }
+        String[] header = rows.get(0);
+        if (header.length < MIN_COLUMNS) {
+            throw new IllegalStateException("deliverable_bonds.csv: header has " + header.length
+                    + " fields, expected " + MIN_COLUMNS + " separated by ';'"
+                    + (String.join("", header).contains(",") ? " (the file looks comma-separated)" : ""));
+        }
+    }
+
+    /**
+     * Numero con il punto decimale (0.9317). La virgola e' rifiutata: con il parser in Locale.US
+     * "0,9317" verrebbe letto come 9317 senza errori. Un valore non valido interrompe l'import del
+     * future.
+     */
+    private static double decodeNumber(String value, String what) {
+        String v = value == null ? "" : value.trim();
+        if (v.isEmpty() || v.contains(",")) {
+            throw new IllegalArgumentException("invalid " + what + " '" + v + "' (use '.' as decimal separator)");
+        }
+        try {
+            return Double.parseDouble(v);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("invalid " + what + " '" + v + "'", ex);
+        }
     }
 
     /**

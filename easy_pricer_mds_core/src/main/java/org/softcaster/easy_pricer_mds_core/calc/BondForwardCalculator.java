@@ -39,6 +39,7 @@ import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.XRBResult;
 import org.softcaster.engine.enums.YieldConvention;
 import org.softcaster.engine.dto.DeliverableBond;
+import org.softcaster.engine.dto.DeliveryOptionResult;
 import org.softcaster.engine.dto.XRBForwardInput;
 import org.softcaster.engine.dto.XRBForwardResult;
 import org.softcaster.engine.enums.Compounding;
@@ -231,6 +232,20 @@ public class BondForwardCalculator {
         response.ctdNetBasis = result.ctd().netBasis();
         response.ctdImpliedRepo = result.ctd().impliedRepo();
         response.futureDv01 = result.futureDv01();
+        // formato del prezzo dall'anagrafica del contratto (32esimi per i future CME su Treasury)
+        response.priceDisplay = bondFutureMasterDataDAO.getByCodeOrIsin(request.isin).getPriceDisplay().getCode();
+
+        // opzione di qualita' del venditore, solo con la volatilita' dei rendimenti
+        if (request.yieldVolatilityBp != null && request.yieldVolatilityBp > 0) {
+            DeliveryOptionResult option = bondForwardPricer.deliveryOption(input, result,
+                    request.yieldVolatilityBp / 10_000.0);
+            response.yieldVolatilityBp = request.yieldVolatilityBp;
+            response.deliveryOptionValue = option.optionValue();
+            response.optionAdjustedPrice = option.optionAdjustedPrice();
+            response.optionAdjustedBasis = option.optionAdjustedBasis();
+            response.futureDv01OptionAdjusted = option.futureDv01OptionAdjusted();
+            response.ctdProbabilities = option.ctdProbabilities();
+        }
 
         // copertura solo con titolo e nominale indicati (nominale vuoto o zero = nessuna copertura)
         if (request.hedgeIsin != null && !request.hedgeIsin.isBlank()
