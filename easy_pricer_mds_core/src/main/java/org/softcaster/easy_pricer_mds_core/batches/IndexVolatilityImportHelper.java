@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.softcaster.core.data.FutureMasterData;
 import org.softcaster.core.data.IndexMasterData;
 import org.softcaster.core.data.VolatilityForward;
 import org.softcaster.core.data.VolatilityPoint;
@@ -109,12 +110,7 @@ public class IndexVolatilityImportHelper {
             double minPremium, double minMoneyness, double maxMoneyness) {
         VolatilitySurfaceEntity surface = volatilitySurfaceDAO.findByCode(code)
                 .orElseThrow(() -> new NoSuchElementException("Volatility surface not found: " + code));
-        if (!(Hibernate.unproxy(surface.getUnderlying()) instanceof IndexMasterData index)) {
-            throw new IllegalArgumentException("Volatility surface " + code + " is not on an equity index");
-        }
-        if (index.getIrc() == null || index.getIrc().isBlank()) {
-            throw new IllegalArgumentException("Index " + index.getCode() + " has no discount curve (irc)");
-        }
+        Object underlying = Hibernate.unproxy(surface.getUnderlying());
         if (options.isEmpty()) {
             throw new IllegalArgumentException("No option settlements for " + code);
         }
@@ -124,17 +120,32 @@ public class IndexVolatilityImportHelper {
                 .collect(Collectors.groupingBy(OptionSettlement::settlementDate, Collectors.counting()))
                 .entrySet().stream().max(Map.Entry.comparingByValue()).orElseThrow().getKey();
 
-        marketDataService.loadSpotPrice();
-        marketDataService.reloadCurves(List.of(index.getIrc()));
-        DiscountCurve curve = marketDataService.getDiscountCurve(index.getIrc());
-        if (curve == null) {
-            throw new NoSuchElementException("Curve not found: " + index.getIrc());
+        // opzioni su future (es. OBTP su FBTP): premio futures-style, regolato con i margini, nessuno sconto;
+        // il forward di ogni scadenza e' il prezzo del future sottostante (dalla parita'), senza livello spot
+        boolean futuresStyle = underlying instanceof FutureMasterData;
+        DiscountCurve curve;
+        double quote;
+        if (futuresStyle) {
+            curve = noDiscountCurve(bizDate);
+            quote = 0.;
+        } else if (underlying instanceof IndexMasterData index) {
+            if (index.getIrc() == null || index.getIrc().isBlank()) {
+                throw new IllegalArgumentException("Index " + index.getCode() + " has no discount curve (irc)");
+            }
+            marketDataService.loadSpotPrice();
+            marketDataService.reloadCurves(List.of(index.getIrc()));
+            curve = marketDataService.getDiscountCurve(index.getIrc());
+            if (curve == null) {
+                throw new NoSuchElementException("Curve not found: " + index.getIrc());
+            }
+            if (curve.getValuationDate().isAfter(bizDate)) {
+                throw new IllegalArgumentException("Curve " + index.getIrc() + " is dated " + curve.getValuationDate()
+                        + ", after the settlement date " + bizDate);
+            }
+            quote = marketDataService.getSpotPrice(index.getIdMasterData(), RequestType.MIDDLE);
+        } else {
+            throw new IllegalArgumentException("Volatility surface " + code + " is neither on an equity index nor on a future");
         }
-        if (curve.getValuationDate().isAfter(bizDate)) {
-            throw new IllegalArgumentException("Curve " + index.getIrc() + " is dated " + curve.getValuationDate()
-                    + ", after the settlement date " + bizDate);
-        }
-        double quote = marketDataService.getSpotPrice(index.getIdMasterData(), RequestType.MIDDLE);
 
         Map<String, Integer> skipped = new TreeMap<>();
         List<VolatilityPoint> points = new ArrayList<>();
@@ -162,9 +173,11 @@ public class IndexVolatilityImportHelper {
         }
 
         // 2. livello dell'indice coerente con i settlement: quello implicito nella scadenza piu' vicina
-        Double spot = referenceLevel(parityForwards, curve, bizDate, quote);
-        log.info("{}: reference level {} ({})", code, spot == null ? "-" : round(spot),
-                spot == null ? "no near expiry, no index quote" : spot == quote ? "index quote" : "implied by the nearest expiry");
+        Double spot = futuresStyle ? null : referenceLevel(parityForwards, curve, bizDate, quote);
+        if (!futuresStyle) {
+            log.info("{}: reference level {} ({})", code, spot == null ? "-" : round(spot),
+                    spot == null ? "no near expiry, no index quote" : spot == quote ? "index quote" : "implied by the nearest expiry");
+        }
 
         // 3. forward salvati, volatilita' implicite fuori dal denaro
         for (Map.Entry<LocalDate, Double> pf : parityForwards.entrySet()) {
@@ -199,7 +212,7 @@ public class IndexVolatilityImportHelper {
                 double vol;
                 try {
                     ForwardOptionInput input = new ForwardOptionInput(code + " " + expiry + " " + o.type() + " " + o.strike(),
-                            bizDate, forward, curve, true,
+                            bizDate, forward, curve, !futuresStyle,
                             new OptionContract(o.type(), ExerciseStyle.EUROPEAN, o.strike(), expiry, 1., List.of()), 0.2);
                     vol = ImpliedVolatility.solve(black76Pricer, input, o.price());
                 } catch (RuntimeException ex) {
@@ -263,6 +276,15 @@ public class IndexVolatilityImportHelper {
             break; // la mappa e' ordinata: la prima scadenza e' la piu' vicina
         }
         return quote > 0 ? quote : null;
+    }
+
+    /**
+     * Curva con fattore di sconto 1 a ogni scadenza: premi futures-style,
+     * parita' put-call C - P = F - K.
+     */
+    private static DiscountCurve noDiscountCurve(LocalDate bizDate) {
+        return org.softcaster.engine.curve.YieldCurve.fromDiscountFactors(bizDate, java.util.Currency.getInstance("EUR"),
+                List.of(new org.softcaster.engine.curve.CurveNode(36500, 1.0, null)));
     }
 
     private static double round(double value) {

@@ -18,6 +18,7 @@ import static org.softcaster.easy_pricer_mds.AppTreeItem.FX_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.FX_OPTION;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.INDEX_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.INDEX_OPTION;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND_FUTURE_OPTION;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.MM_FUTURE;
 
 /**
@@ -55,7 +56,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(forexIcon);
                     case BOND_FUTURE, MM_FUTURE, FX_FUTURE, CMD_FUTURE, INDEX_FUTURE ->
                         setIcon(futureIcon);
-                    case INDEX_OPTION, FX_OPTION, COVERED_WARRANT ->
+                    case INDEX_OPTION, FX_OPTION, COVERED_WARRANT, BOND_FUTURE_OPTION ->
                         setIcon(optionIcon);
                     case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT ->
                         setIcon(batchIcon);

@@ -215,7 +215,11 @@ public class BondForwardCalculator {
     public PricingResponse bondFwdValuation(PricingRequest request) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(request.referenceDate, "referenceDate");
-        Double quoted = request.referencePrice != null && request.referencePrice > 0 ? request.referencePrice : null;
+        // prezzo del future: quello indicato, altrimenti la quotazione in anagrafica (null = solo prezzo teorico)
+        boolean priceFromQuote = request.referencePrice == null || request.referencePrice <= 0;
+        InstrumentQuote futureQuote = priceFromQuote ? futureQuoteEntity(bondFutureMasterDataDAO.getByCodeOrIsin(request.isin)) : null;
+        Double quoted = !priceFromQuote ? request.referencePrice
+                : futureQuote != null && futureQuote.getBid() != null && futureQuote.getBid() > 0 ? futureQuote.getBid() : null;
 
         XRBForwardInput input;
         if (request.domesticRCurve != null && !request.domesticRCurve.isBlank()) {
@@ -229,6 +233,7 @@ public class BondForwardCalculator {
 
         PricingResponse response = new PricingResponse();
         response.theoreticalPrice = result.theoreticalPrice();
+        response.quotedFuturePrice = quoted;
         response.termRepoRate = result.termRepoRate();
         response.ctd = result.ctdIsin();
         response.ctdYield = result.ctd().yield();
@@ -268,13 +273,10 @@ public class BondForwardCalculator {
 
         // prezzi di quotazione di un giorno diverso dalla data di riferimento (paniere, titolo coperto)
         List<String> warnings = basketQuoteWarnings(request.isin, request.referenceDate);
-        // prezzo del future dalla maschera: se e' quello in anagrafica (es. settlement Eurex), se ne controlla la data
-        if (quoted != null) {
-            BondFutureMasterData bfmd = bondFutureMasterDataDAO.getByCodeOrIsin(request.isin);
-            InstrumentQuote futureQuote = futureQuoteEntity(bfmd);
-            if (futureQuote != null && futureQuote.getBid() != null && Math.abs(futureQuote.getBid() - quoted) < 1e-9) {
-                checkQuoteDate(warnings, bfmd.getCode(), futureQuote, request.referenceDate);
-            }
+        // prezzo del future preso dall'anagrafica (campo vuoto): se ne controlla la data;
+        // un prezzo indicato a mano vale per la data di riferimento
+        if (priceFromQuote && quoted != null) {
+            checkQuoteDate(warnings, request.isin, futureQuote, request.referenceDate);
         }
         if (hedge && (request.hedgePrice == null || request.hedgePrice <= 0)) {
             checkQuoteDate(warnings, response.hedgeIsin, instrumentQuoteDAO.findByMasterDataCode(response.hedgeIsin),

@@ -22,6 +22,9 @@ import org.softcaster.core.data.CoveredWarrantProduct;
 import org.softcaster.core.data.IndexMasterData;
 import org.softcaster.core.data.SpotOptionProduct;
 import org.softcaster.core.data.BondFutureMasterData;
+import org.softcaster.core.data.FutureMasterData;
+import org.softcaster.core.data.FutureOptionProduct;
+import org.softcaster.engine.enums.PremiumStyle;
 import org.softcaster.easy_pricer_mds_core.batches.BondFutureVolatilityImportHelper;
 import org.softcaster.easy_pricer_mds_core.batches.IndexVolatilityImportHelper;
 import org.softcaster.easy_pricer_mds_core.batches.VolatilityImportHelper;
@@ -48,6 +51,11 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
     private static final double EUREX_MIN_PREMIUM = 0.5;
     private static final double EUREX_MIN_MONEYNESS = 0.6;
     private static final double EUREX_MAX_MONEYNESS = 1.4;
+    // opzioni Eurex su future su titoli (OBTP, OGBL...): premio minimo 2 tick (0,02),
+    // strike entro il 90%-110% del future
+    private static final double EUREX_FUT_MIN_PREMIUM = 0.02;
+    private static final double EUREX_FUT_MIN_MONEYNESS = 0.9;
+    private static final double EUREX_FUT_MAX_MONEYNESS = 1.1;
 
     private final List<VolatilitySurfaceBean> volatilitySurfaceBeanList = new ArrayList<>();
     private MDSFacade mDSFacade = null;
@@ -239,8 +247,18 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                     // superficie di un indice con opzioni Eurex: prezzi dall'API, nessun file
                     String eurexProduct = eurexOptionProduct(bean.getBean());
                     if (eurexProduct != null) {
-                        VolatilityImportHelper.ImportResult r = importEurex(code, eurexProduct);
+                        VolatilityImportHelper.ImportResult r = importEurex(code, eurexProduct,
+                                EUREX_MIN_PREMIUM, EUREX_MIN_MONEYNESS, EUREX_MAX_MONEYNESS);
                         sb.append("\n- Eurex ").append(eurexProduct).append(": ").append(r.describe());
+                        imported++;
+                        continue;
+                    }
+                    // superficie di un future con opzioni Eurex (es. OBTP su FBTP): catena dall'API, premio futures-style
+                    String eurexFutureOption = eurexFutureOptionProduct(bean.getBean());
+                    if (eurexFutureOption != null) {
+                        VolatilityImportHelper.ImportResult r = importEurex(code, eurexFutureOption,
+                                EUREX_FUT_MIN_PREMIUM, EUREX_FUT_MIN_MONEYNESS, EUREX_FUT_MAX_MONEYNESS);
+                        sb.append("\n- Eurex ").append(eurexFutureOption).append(": ").append(r.describe());
                         imported++;
                         continue;
                     }
@@ -318,7 +336,8 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
      * superficie (IndexVolatilityImportHelper): forward dalla parita' put-call,
      * volatilita' delle sole opzioni fuori dal denaro.
      */
-    private VolatilityImportHelper.ImportResult importEurex(String code, String product) {
+    private VolatilityImportHelper.ImportResult importEurex(String code, String product,
+            double minPremium, double minMoneyness, double maxMoneyness) {
         LocalDate today = LocalDate.now();
         List<OptionSeries> series;
         try {
@@ -338,7 +357,30 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                     "C".equals(s.callPut()) ? OptionType.CALL : OptionType.PUT, s.settlementPrice()));
         }
         return mDSFacade.getIndexVolatilityImportHelper().importSettlements(code, settlements,
-                EUREX_MIN_PREMIUM, EUREX_MIN_MONEYNESS, EUREX_MAX_MONEYNESS);
+                minPremium, minMoneyness, maxMoneyness);
+    }
+
+    /**
+     * Codice Eurex delle opzioni sul future della superficie (testata di
+     * opzioni su future con la stessa testata del future e codice di borsa, es.
+     * OBTP per FBTP), null se non ce ne sono: i future senza opzioni Eurex in
+     * anagrafica (es. ZF) usano i file QuikVol.
+     */
+    private String eurexFutureOptionProduct(VolatilitySurfaceEntity surface) {
+        if (surface.getUnderlying() == null) {
+            return null;
+        }
+        if (!(mDSFacade.getMasterDataDAO().findByIdMasterData(surface.getUnderlying().getIdMasterData())
+                instanceof FutureMasterData future) || future.getProduct() == null) {
+            return null;
+        }
+        Integer productId = future.getProduct().getIdFutureProduct();
+        return mDSFacade.getOptionProductDAO().findAll(FutureOptionProduct.class).stream()
+                .filter(p -> p.getFutureProduct() != null && productId.equals(p.getFutureProduct().getIdFutureProduct()))
+                .filter(p -> p.getPremiumStyle() == PremiumStyle.FUTURES_STYLE)
+                .map(p -> p.getExchangeContractCode())
+                .filter(c -> c != null && !c.isBlank())
+                .findFirst().orElse(null);
     }
 
     protected void refreshModelFromDb(FndtTableModel ftm) {

@@ -172,6 +172,10 @@ public class JMarketDataService extends javax.swing.JFrame {
                                 cl.show(mainPanel, AppCard.INDEX_OPTION_CARD.name());
                                 currentCard = AppCard.INDEX_OPTION_CARD;
                             }
+                            case BOND_FUTURE_OPTION -> {
+                                cl.show(mainPanel, AppCard.BOND_FUTURE_OPTION_CARD.name());
+                                currentCard = AppCard.BOND_FUTURE_OPTION_CARD;
+                            }
                             case COVERED_WARRANT -> {
                                 cl.show(mainPanel, AppCard.COVERED_WARRANT_CARD.name());
                                 currentCard = AppCard.COVERED_WARRANT_CARD;
@@ -464,6 +468,10 @@ public class JMarketDataService extends javax.swing.JFrame {
         JPanel coveredWarrantPanel = new InstrumentQuotePanel(mDSFacade, "Covered Warrant Quotes", "CWT",
                 org.softcaster.market_data.core.enums.Market.OPTIONS);
         cardMap.put(AppCard.COVERED_WARRANT_CARD, coveredWarrantPanel);
+        // opzioni su future su titoli (es. OBTP): settlement Eurex per ISIN della serie
+        JPanel bondFutOptPanel = new InstrumentQuotePanel(mDSFacade, "Bond Future Option Quotes", "BFO",
+                org.softcaster.market_data.core.enums.Market.OPTIONS);
+        cardMap.put(AppCard.BOND_FUTURE_OPTION_CARD, bondFutOptPanel);
 
         // 2. Aggiunge al mainPanel assegnando un nome (la "Chiave" della Card)
         mainPanel.add(defaultPanel, AppCard.DEFAULT_CARD.name());
@@ -485,6 +493,7 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(indexFutPanel, AppCard.INDEX_FUTURE_CARD.name());
         mainPanel.add(indexOptPanel, AppCard.INDEX_OPTION_CARD.name());
         mainPanel.add(coveredWarrantPanel, AppCard.COVERED_WARRANT_CARD.name());
+        mainPanel.add(bondFutOptPanel, AppCard.BOND_FUTURE_OPTION_CARD.name());
 
         // 3. Mostra la card iniziale
         CardLayout cl = (CardLayout) mainPanel.getLayout();

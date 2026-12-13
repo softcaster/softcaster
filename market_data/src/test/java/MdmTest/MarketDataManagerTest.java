@@ -75,8 +75,9 @@ public class MarketDataManagerTest implements CommandLineRunner {
                 System.out.println(node.symbol() + "\t" + node.data().bid());
             }
 
-            // call 5800 dicembre 2026: ogni serie di opzione ha il suo ISIN
-            node = mdm.getQuote("OESX@DE000F0N5VS5", Market.OPTIONS);
+            // call 5800 febb 2027: ogni serie di opzione ha il suo ISIN
+            System.out.println("OBTP@DE000A1XRC60");
+            node = mdm.getQuote("OBTP@DE000A1XRC60", Market.OPTIONS);
             if (node != null) {
                 System.out.println(node.symbol() + "\t" + node.data().bid());
             }
@@ -84,9 +85,9 @@ public class MarketDataManagerTest implements CommandLineRunner {
             //EurexApiClient.findFutures("FESX");
             // ISIN da scadenza, strike e call/put: call 6200 dicembre 2026
             try {
-                String isin = EurexApiClient.findIsin("OESX", LocalDate.of(2027, 3, 19), 6000, "C");
+                String isin = EurexApiClient.findIsin("OBTP", LocalDate.of(2027, 2, 19), 117, "C");
                 if (isin != null) {
-                    node = mdm.getQuote("OESX@" + isin, Market.OPTIONS);
+                    node = mdm.getQuote("OBTP@" + isin, Market.OPTIONS);
                     if (node != null) {
                         System.out.println(node.symbol() + "\t" + node.data().bid());
                     }
@@ -97,7 +98,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
             // catena di dicembre 2026, strike 6000-6400 (call e put)
             try {
-                List<OptionSeries> chain = EurexApiClient.findSeries("OESX", LocalDate.of(2026, 12, 18), 6000.0, 6400.0, null);
+            System.out.println("catena OBTP 19/2/2027");
+                List<OptionSeries> chain = EurexApiClient.findSeries("OBTP", LocalDate.of(2027, 2, 19), 115.0, 118.0, null);
                 for (OptionSeries s : chain) {
                     System.out.println(s.isin() + "\t" + s.strike() + "\t" + s.callPut() + "\t" + s.settlementPrice());
                 }

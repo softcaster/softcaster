@@ -93,10 +93,13 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
 
                 <div className="col-12 md:col-3">
                     <label className="block mb-2 font-bold text-sm">Reference price</label>
+                    {/* vuoto = quotazione in anagrafica, con il controllo della data del prezzo */}
                     <InputNumber
-                        value={data.referencePrice}
-                        onValueChange={(e) => updateRequest('referencePrice', e.value)}
-                        mode="decimal" minFractionDigits={5} placeholder="0.00000"
+                        value={data.referencePrice ?? null}
+                        onValueChange={(e) => updateRequest('referencePrice', e.value ?? undefined)}
+                        mode="decimal" minFractionDigits={5}
+                        placeholder={results.quotedFuturePrice != null
+                            ? `quote ${results.quotedFuturePrice.toFixed(5)}` : 'empty = quote'}
                         inputStyle={{ textAlign: 'right' }}
                         className="w-full" />
                 </div>

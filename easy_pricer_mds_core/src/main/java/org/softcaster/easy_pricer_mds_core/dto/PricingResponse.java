@@ -91,6 +91,8 @@ public class PricingResponse implements Serializable {
     public String volatilitySource = null;
     // bond future: prezzi di quotazione (paniere, titolo coperto) di un giorno diverso dalla data di riferimento
     public List<String> quoteWarnings = null;
+    // bond future: prezzo del future usato (indicato nella request o quotazione in anagrafica), null = solo teorico
+    public Double quotedFuturePrice = null;
     public Double underlyingForward = null;
     public Double discountFactor = null;
     // anni ACT/365

@@ -11,7 +11,8 @@ const BondFuturePView = () => (
         fetchMasterData={fetchBondFutureMasterDataDto}
         fetchYieldCurveDto={fetchYieldCurveDto}
         calculatePricing={calculateFwdBondPricing}
-        defaultRequest={DEFAULT_FWD_PRICING_REQUEST}
+        // prezzo del future vuoto = quotazione in anagrafica (il server ne controlla la data)
+        defaultRequest={{ ...DEFAULT_FWD_PRICING_REQUEST, referencePrice: undefined }}
         defaultResponse={DEFAULT_PRICING_RESPONSE}
         FormComponent={BondFuturePForm}
         FormDetail={BondFutureDetails}

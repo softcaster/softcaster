@@ -61,6 +61,7 @@ export interface PricingResponse {
     yieldVolatilityBp?: number;     // usata: dalla request o dalla superficie del contratto
     volatilitySource?: string;      // 'request', superficie e data (es. FV-VOL as of 2026-12-11) o motivo del mancato calcolo
     quoteWarnings?: string[];       // prezzi di quotazione di un giorno diverso dalla data di riferimento
+    quotedFuturePrice?: number;     // prezzo del future usato: indicato o quotazione in anagrafica (campo vuoto)
     deliveryOptionValue?: number;
     optionAdjustedPrice?: number;
     optionAdjustedBasis?: number;   // quotato - corretto: > 0 future caro, < 0 a buon mercato
