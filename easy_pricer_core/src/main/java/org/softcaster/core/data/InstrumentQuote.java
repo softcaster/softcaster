@@ -44,6 +44,40 @@ public class InstrumentQuote implements Serializable {
     @Column(name = "ask")
     private Double ask;
 
+    // giorno (e ora, se nota) a cui si riferisce il prezzo: settlement, ultimo contratto,
+    // data ufficiale per i prezzi inseriti a mano; null = non noto
+    @Column(name = "price_date")
+    private java.time.LocalDate priceDate;
+
+    @Column(name = "price_time")
+    private java.time.LocalTime priceTime;
+
+    public java.time.LocalDate getPriceDate() {
+        return priceDate;
+    }
+
+    public void setPriceDate(java.time.LocalDate priceDate) {
+        this.priceDate = priceDate;
+    }
+
+    public java.time.LocalTime getPriceTime() {
+        return priceTime;
+    }
+
+    public void setPriceTime(java.time.LocalTime priceTime) {
+        this.priceTime = priceTime;
+    }
+
+    /**
+     * Quando: "as of 2026-12-10", con l'ora se nota ("as of 2026-12-11 17:03:52").
+     */
+    public String describePriceDate() {
+        if (priceDate == null) {
+            return "date unknown";
+        }
+        return "as of " + priceDate + (priceTime == null ? "" : " " + priceTime);
+    }
+
     public Integer getIdInstrumentQuote() {
         return idInstrumentQuote;
     }

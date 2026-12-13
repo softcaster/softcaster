@@ -98,9 +98,25 @@ public class EurexApiClient {
                     null, // DaycountBasis
                     null, // Compounding
                     null, // CurveNodeType
-                    new Data(d.price(), d.price()));
+                    // data del settlement: l'API puo' dare ancora quello del giorno prima
+                    new Data(d.price(), d.price(), settlementDate(d.settlementDate()), null));
         } catch (Exception ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Data del settlement (yyyy-MM-dd, eventualmente con l'ora), null se
+     * mancante o non leggibile.
+     */
+    private static java.time.LocalDate settlementDate(String text) {
+        if (text == null || text.length() < 10) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(text.substring(0, 10));
+        } catch (java.time.format.DateTimeParseException ex) {
             return null;
         }
     }

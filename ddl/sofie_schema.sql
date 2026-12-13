@@ -1641,8 +1641,22 @@ CREATE TABLE public.instrument_quote (
     provider character varying(50) NOT NULL,
     code character varying(255) NOT NULL,
     bid numeric(28,10) NOT NULL,
-    ask numeric(28,10) NOT NULL
+    ask numeric(28,10) NOT NULL,
+    price_date date,
+    price_time time without time zone
 );
+
+--
+-- Name: COLUMN instrument_quote.price_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrument_quote.price_date IS 'Day the price refers to (settlement, last trade, official date for manual prices); null = unknown';
+
+--
+-- Name: COLUMN instrument_quote.price_time; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.instrument_quote.price_time IS 'Market time of the price (e.g. last trade), when the provider gives it';
 
 
 --

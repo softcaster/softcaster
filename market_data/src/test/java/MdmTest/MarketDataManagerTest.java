@@ -50,7 +50,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        // testEurext();
+        testEurext();
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
@@ -64,7 +64,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testCBonds();
         //testTmx();
         // testBusinessInsider();
-        testDivvy();
+        // testDivvy();
     }
 
     private void testEurext() {
@@ -116,6 +116,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
             }
             // Deliverables future btp
             try {
+                System.out.println("Deliverables FBTP");
                 Map<Integer, List<DeliverableBond>> deliverables = EurexApiClient.findDeliverables("FBTP");
                 deliverables.forEach((contractId, bonds) -> {
                     System.out.println("Contract ID: " + contractId);

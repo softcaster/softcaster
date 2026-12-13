@@ -101,6 +101,8 @@ public class MDSFacade {
     @Autowired
     private org.softcaster.easy_pricer_mds_core.batches.IndexVolatilityImportHelper indexVolatilityImportHelper;
     @Autowired
+    private org.softcaster.easy_pricer_mds_core.batches.BondFutureVolatilityImportHelper bondFutureVolatilityImportHelper;
+    @Autowired
     private org.softcaster.core.data.OptionProductDAO optionProductDAO;
     @Autowired
     private org.softcaster.core.data.IndexMasterDataDAO indexMasterDataDAO;
@@ -310,6 +312,10 @@ public class MDSFacade {
 
     public org.softcaster.easy_pricer_mds_core.batches.IndexVolatilityImportHelper getIndexVolatilityImportHelper() {
         return indexVolatilityImportHelper;
+    }
+
+    public org.softcaster.easy_pricer_mds_core.batches.BondFutureVolatilityImportHelper getBondFutureVolatilityImportHelper() {
+        return bondFutureVolatilityImportHelper;
     }
 
     public org.softcaster.core.data.OptionProductDAO getOptionProductDAO() {

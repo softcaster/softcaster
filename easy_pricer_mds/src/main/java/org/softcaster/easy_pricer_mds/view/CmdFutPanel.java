@@ -324,6 +324,7 @@ public class CmdFutPanel extends FndtAbstactPanel {
             if (node != null) {
                 bean.setBid(node.data().ask());
                 bean.setAsk(node.data().ask());
+                org.softcaster.easy_pricer_mds.QuoteDates.fromProvider(bean.getInstrumentQuote(), node.data());
             }
         }
 

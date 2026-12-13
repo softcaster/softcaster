@@ -45,6 +45,8 @@ public class BasisTradeResponse implements Serializable {
 
     // repo semplice tra ingresso e uscita
     public Double termRepoRate;
+    // prezzi di quotazione di un giorno diverso dalla data di ingresso (null se tutti coerenti)
+    public List<String> quoteWarnings;
     // se il titolo e' il CTD e non c'e' rinnovo: -net basis x nominale / 100,
     // il P&L atteso a scadenza con rendimenti invariati
     public Double expectedPnlFromNetBasis;

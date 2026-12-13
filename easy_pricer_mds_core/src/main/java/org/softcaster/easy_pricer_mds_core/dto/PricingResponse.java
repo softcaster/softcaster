@@ -89,6 +89,8 @@ public class PricingResponse implements Serializable {
     public Double volatility = null;
     // provenienza della volatilita': request, implied, superficie e data di rilevazione
     public String volatilitySource = null;
+    // bond future: prezzi di quotazione (paniere, titolo coperto) di un giorno diverso dalla data di riferimento
+    public List<String> quoteWarnings = null;
     public Double underlyingForward = null;
     public Double discountFactor = null;
     // anni ACT/365

@@ -58,7 +58,9 @@ export interface PricingResponse {
     ctdImpliedRepo?: number;
     futureDv01?: number;
     // bond future: opzione di qualita' del venditore (con yieldVolatilityBp)
-    yieldVolatilityBp?: number;
+    yieldVolatilityBp?: number;     // usata: dalla request o dalla superficie del contratto
+    volatilitySource?: string;      // 'request', superficie e data (es. FV-VOL as of 2026-12-11) o motivo del mancato calcolo
+    quoteWarnings?: string[];       // prezzi di quotazione di un giorno diverso dalla data di riferimento
     deliveryOptionValue?: number;
     optionAdjustedPrice?: number;
     optionAdjustedBasis?: number;   // quotato - corretto: > 0 future caro, < 0 a buon mercato
@@ -217,6 +219,7 @@ export interface BasisTradeResponse {
     rollContracts?: number;
     rollFutureRichness?: number;
     termRepoRate?: number;
+    quoteWarnings?: string[];       // prezzi di quotazione di un giorno diverso dalla data di ingresso
     expectedPnlFromNetBasis?: number;
     bondTradingCost?: number;
     futureTradingCost?: number;

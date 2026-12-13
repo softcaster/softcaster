@@ -313,6 +313,8 @@ export interface InstrumentQuote {
     code: string;
     bid: number;
     ask: number;
+    priceDate?: string;     // giorno del prezzo (settlement, ultimo contratto); null = non noto
+    priceTime?: string;
     provider: string;
 }
 

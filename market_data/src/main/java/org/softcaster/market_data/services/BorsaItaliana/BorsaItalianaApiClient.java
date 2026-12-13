@@ -53,20 +53,50 @@ public class BorsaItalianaApiClient {
             ObjectMapper om = new ObjectMapper();
             Root root = om.readValue(response.body(), Root.class);
             double quote = 0.;
-            if (root.intradayPoint != null) {
-                quote = root.intradayPoint.get(root.intradayPoint.size() - 1).endPx;
+            java.time.LocalDate priceDate = null;
+            java.time.LocalTime priceTime = null;
+            if (root.intradayPoint != null && !root.intradayPoint.isEmpty()) {
+                IntradayPoint last = root.intradayPoint.get(root.intradayPoint.size() - 1);
+                quote = last.endPx;
+                // momento dell'ultimo contratto: time = "20261211-17:03:00", endTime = "17:03:52"
+                priceDate = pointDate(last.time);
+                priceTime = pointTime(last.endTime);
             }
             Node node = new Node(symbol,
                     null,
                     null, // DaycountBasis
                     null, // Compounding
                     null, // CurveNodeType
-                    new Data(quote, quote));
+                    new Data(quote, quote, priceDate, priceTime));
 
             return node;
 
         } catch (IOException | InterruptedException e) {
             LoggerMgr.logError(e.getLocalizedMessage());
+            return null;
+        }
+    }
+
+    // data del punto intraday: "20261211-17:03:00"
+    private static java.time.LocalDate pointDate(String time) {
+        if (time == null || time.length() < 8) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(time.substring(0, 8), java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        } catch (java.time.format.DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    // ora dell'ultimo contratto del punto: "17:03:52"
+    private static java.time.LocalTime pointTime(String time) {
+        if (time == null || time.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalTime.parse(time.trim());
+        } catch (java.time.format.DateTimeParseException ex) {
             return null;
         }
     }

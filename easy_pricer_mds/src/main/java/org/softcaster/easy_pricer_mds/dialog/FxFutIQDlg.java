@@ -388,6 +388,7 @@ public class FxFutIQDlg extends javax.swing.JDialog {
             iq.setMasterData((MasterData) cbFxFut.getSelectedItem());
             iq.setCode(txtCode.getText());
             iq.setBid(Converter.toDouble(txtBid.getText(), false));
+            org.softcaster.easy_pricer_mds.QuoteDates.manual(iq, mDSFacade.getMarketDataService().getOfficialDate());
             iq.setAsk(Converter.toDouble(txtAsk.getText(), false));
             iq.setProvider(cbProvider.getSelectedItem().toString());
             mDSFacade.getInstrumentQuoteDAO().saveOrUpdate(iq);

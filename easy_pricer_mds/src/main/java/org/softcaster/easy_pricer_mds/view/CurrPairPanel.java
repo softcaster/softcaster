@@ -334,6 +334,7 @@ public class CurrPairPanel extends FndtAbstactPanel {
                 bean.setAsk(node.data().ask());
                 bean.setBid(node.data().bid());
             }
+            org.softcaster.easy_pricer_mds.QuoteDates.fromProvider(bean.getInstrumentQuote(), node.data());
         }
 
         model.setData(forexBeanList);

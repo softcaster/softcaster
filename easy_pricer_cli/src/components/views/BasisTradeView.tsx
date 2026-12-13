@@ -5,6 +5,7 @@ import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
+import { Message } from 'primereact/message';
 import { InstrumentField, YCurveField } from '../fragments/FormFields';
 import { useActions } from '../../context/ActionContext';
 import { useSystemDate } from '../../context/SystemDateContext';
@@ -209,6 +210,11 @@ const BasisTradeView = () => {
 
             {result.contracts != null && (
                 <div className="p-3">
+                    {/* prezzi di quotazione usati all'ingresso di un giorno diverso dalla data di ingresso */}
+                    {(result.quoteWarnings ?? []).length > 0 && (
+                        <Message severity="warn" className="w-full justify-content-start mb-3"
+                            text={'Prices not of the entry date: ' + result.quoteWarnings!.join('; ')} />
+                    )}
                     <div className="grid p-fluid">
                         <OutputField label="Settlement entry / exit" value={`${result.entrySettlement} / ${result.exitSettlement}`} />
                         <OutputField label="Bond price / yield % (semi-annual)"

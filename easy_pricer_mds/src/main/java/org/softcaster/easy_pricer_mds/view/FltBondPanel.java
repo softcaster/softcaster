@@ -337,6 +337,7 @@ public class FltBondPanel extends FndtAbstactPanel {
                 if (node != null) {
                     bondBean.setAsk(node.data().ask());
                     bondBean.setBid(node.data().bid());
+                    org.softcaster.easy_pricer_mds.QuoteDates.fromProvider(bondBean.getInstrumentQuote(), node.data());
                 }
             }
         }

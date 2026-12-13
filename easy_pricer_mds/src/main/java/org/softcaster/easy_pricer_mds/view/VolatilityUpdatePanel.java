@@ -21,6 +21,8 @@ import org.softcaster.easy_pricer_mds.ui.model.VolatilitySurfaceTableModel;
 import org.softcaster.core.data.CoveredWarrantProduct;
 import org.softcaster.core.data.IndexMasterData;
 import org.softcaster.core.data.SpotOptionProduct;
+import org.softcaster.core.data.BondFutureMasterData;
+import org.softcaster.easy_pricer_mds_core.batches.BondFutureVolatilityImportHelper;
 import org.softcaster.easy_pricer_mds_core.batches.IndexVolatilityImportHelper;
 import org.softcaster.easy_pricer_mds_core.batches.VolatilityImportHelper;
 import org.softcaster.engine.enums.OptionType;
@@ -246,6 +248,19 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                         sb.append("\n- ").append(code).append(": set CME_VOL_DIRECTORY in conf/params.xml");
                         continue;
                     }
+                    // superficie di un future su titoli: risposte dei grafici QuikVol (FV-VOL*.txt / .json)
+                    if (isBondFutureSurface(bean.getBean())) {
+                        List<Path> files = BondFutureVolatilityImportHelper.surfaceFiles(Path.of(directory), code);
+                        if (files.isEmpty()) {
+                            sb.append("\n- ").append(code).append(": no QuikVol file ").append(code).append("*.txt / .json");
+                            continue;
+                        }
+                        VolatilityImportHelper.ImportResult r = mDSFacade.getBondFutureVolatilityImportHelper()
+                                .importFiles(code, files, mDSFacade.getMarketDataService().getOfficialDate());
+                        sb.append("\n- QuikVol ").append(files.size()).append(" file(s): ").append(r.describe());
+                        imported++;
+                        continue;
+                    }
                     Path file = VolatilityImportHelper.surfaceFile(Path.of(directory), code).orElse(null);
                     if (file == null) {
                         sb.append("\n- ").append(code).append(": no file ").append(code).append(".csv");
@@ -265,6 +280,14 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
             sb.append("\n- nothing imported: name each file after its surface code (e.g. EURUSD-VOL.csv)");
         }
         summary = sb.toString();
+    }
+
+    /**
+     * Superficie con un future su titoli di stato come sottostante (es. FV-VOL su ZFH7).
+     */
+    private boolean isBondFutureSurface(VolatilitySurfaceEntity surface) {
+        return surface.getUnderlying() != null && mDSFacade.getMasterDataDAO()
+                .findByIdMasterData(surface.getUnderlying().getIdMasterData()) instanceof BondFutureMasterData;
     }
 
     /**

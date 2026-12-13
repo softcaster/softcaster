@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.softcaster.core.data.BondFutureMasterData;
@@ -75,13 +76,17 @@ public class BondForwardCalculator {
     private final XRBForwardPricer bondForwardPricer;
     // titolo coperto nella copertura con il future
     private final CashFlowInstrumentCalculator cashFlowInstrumentCalculator;
+    // superficie del contratto (volatilita' di prezzo) per l'opzione di consegna senza volatilita' nella request
+    private final VolatilityProvider volatilityProvider;
 
     public BondForwardCalculator(BondFutureMasterDataDAO bondFutureMasterDataDAO,
             SecurityMasterDataDAO smdDAO,
             InstrumentQuoteDAO instrumentQuoteDAO,
             MarketDataService marketDataService,
             XRBForwardPricer bondForwardPricer,
-            CashFlowInstrumentCalculator cashFlowInstrumentCalculator) {
+            CashFlowInstrumentCalculator cashFlowInstrumentCalculator,
+            VolatilityProvider volatilityProvider) {
+        this.volatilityProvider = Objects.requireNonNull(volatilityProvider);
         this.bondFutureMasterDataDAO = Objects.requireNonNull(bondFutureMasterDataDAO);
         this.smdDAO = Objects.requireNonNull(smdDAO);
         this.instrumentQuoteDAO = Objects.requireNonNull(instrumentQuoteDAO);
@@ -235,11 +240,18 @@ public class BondForwardCalculator {
         // formato del prezzo dall'anagrafica del contratto (32esimi per i future CME su Treasury)
         response.priceDisplay = bondFutureMasterDataDAO.getByCodeOrIsin(request.isin).getPriceDisplay().getCode();
 
-        // opzione di qualita' del venditore, solo con la volatilita' dei rendimenti
-        if (request.yieldVolatilityBp != null && request.yieldVolatilityBp > 0) {
+        // opzione di qualita' del venditore: volatilita' dei rendimenti dalla request,
+        // altrimenti dalla superficie del contratto (se c'e')
+        Double yieldVolatilityBp = request.yieldVolatilityBp;
+        if (yieldVolatilityBp != null && yieldVolatilityBp > 0) {
+            response.volatilitySource = "request";
+        } else {
+            yieldVolatilityBp = surfaceYieldVolatilityBp(request, input, result, response);
+        }
+        if (yieldVolatilityBp != null && yieldVolatilityBp > 0) {
             DeliveryOptionResult option = bondForwardPricer.deliveryOption(input, result,
-                    request.yieldVolatilityBp / 10_000.0);
-            response.yieldVolatilityBp = request.yieldVolatilityBp;
+                    yieldVolatilityBp / 10_000.0);
+            response.yieldVolatilityBp = yieldVolatilityBp;
             response.deliveryOptionValue = option.optionValue();
             response.optionAdjustedPrice = option.optionAdjustedPrice();
             response.optionAdjustedBasis = option.optionAdjustedBasis();
@@ -248,11 +260,66 @@ public class BondForwardCalculator {
         }
 
         // copertura solo con titolo e nominale indicati (nominale vuoto o zero = nessuna copertura)
-        if (request.hedgeIsin != null && !request.hedgeIsin.isBlank()
-                && request.hedgeNominal != null && request.hedgeNominal != 0.0) {
+        boolean hedge = request.hedgeIsin != null && !request.hedgeIsin.isBlank()
+                && request.hedgeNominal != null && request.hedgeNominal != 0.0;
+        if (hedge) {
             addHedge(request, result, response);
         }
+
+        // prezzi di quotazione di un giorno diverso dalla data di riferimento (paniere, titolo coperto)
+        List<String> warnings = basketQuoteWarnings(request.isin, request.referenceDate);
+        // prezzo del future dalla maschera: se e' quello in anagrafica (es. settlement Eurex), se ne controlla la data
+        if (quoted != null) {
+            BondFutureMasterData bfmd = bondFutureMasterDataDAO.getByCodeOrIsin(request.isin);
+            InstrumentQuote futureQuote = futureQuoteEntity(bfmd);
+            if (futureQuote != null && futureQuote.getBid() != null && Math.abs(futureQuote.getBid() - quoted) < 1e-9) {
+                checkQuoteDate(warnings, bfmd.getCode(), futureQuote, request.referenceDate);
+            }
+        }
+        if (hedge && (request.hedgePrice == null || request.hedgePrice <= 0)) {
+            checkQuoteDate(warnings, response.hedgeIsin, instrumentQuoteDAO.findByMasterDataCode(response.hedgeIsin),
+                    request.referenceDate);
+        }
+        response.quoteWarnings = warnings.isEmpty() ? null : warnings;
         return response;
+    }
+
+    /**
+     * Volatilita' dei rendimenti (bp annui) dalla superficie del contratto
+     * (volatility_surface con il future come sottostante, es. FV-VOL su ZFH7
+     * dai grafici QuikVol): volatilita' di Black del prezzo del future
+     * all'ATM (prezzo quotato, altrimenti teorico) e alla consegna, portata in
+     * rendimento con la DV01 del future, sigma_y = sigma_P x F / DV01 (DV01 per
+     * 1 bp su 100 di nominale). Null se il contratto non ha superficie; con
+     * una superficie troppo vecchia (max_age_days) l'opzione non si calcola e
+     * volatilitySource lo dice.
+     */
+    private Double surfaceYieldVolatilityBp(PricingRequest request, XRBForwardInput input, XRBForwardResult result,
+            PricingResponse response) {
+        double dv01 = result.futureDv01();
+        if (!(dv01 > 0)) {
+            return null;
+        }
+        Integer futureId = bondFutureMasterDataDAO.getByCodeOrIsin(request.isin).getIdMasterData();
+        Optional<VolatilityProvider.SurfaceData> surface;
+        try {
+            surface = volatilityProvider.surface(futureId, request.referenceDate);
+        } catch (IllegalStateException ex) {
+            log.warn("Delivery option of {} not computed: {}", request.isin, ex.getMessage());
+            response.volatilitySource = ex.getMessage();
+            return null;
+        }
+        if (surface.isEmpty()) {
+            return null;
+        }
+        double future = input.quotedFuturePrice() != null && input.quotedFuturePrice() > 0
+                ? input.quotedFuturePrice() : result.theoreticalPrice();
+        double priceVol = surface.get().surface().volatility(input.deliveryDate(), future);
+        double bp = priceVol * future / dv01;
+        response.volatilitySource = surface.get().describe() + String.format(java.util.Locale.ROOT,
+                " (price vol %.2f%% at %.4f)", 100 * priceVol, future);
+        log.info("{}: yield volatility {} bp from {}", request.isin, Math.round(bp * 10) / 10.0, response.volatilitySource);
+        return bp;
     }
 
     /**
@@ -395,6 +462,15 @@ public class BondForwardCalculator {
         long n1 = r1.hedge(bond0.analytics().dv01(), nominal, cv1).contracts();
 
         BasisTradeResponse resp = new BasisTradeResponse();
+        // prezzi di quotazione usati all'ingresso di un giorno diverso dalla data di ingresso
+        List<String> warnings = basketQuoteWarnings(req.futureIsin, req.entryDate);
+        if (req.bondPrice == null || req.bondPrice <= 0) {
+            checkQuoteDate(warnings, bondIsin, instrumentQuoteDAO.findByMasterDataCode(bondIsin), req.entryDate);
+        }
+        if (req.futurePrice == null || req.futurePrice <= 0) {
+            checkQuoteDate(warnings, fut1.getCode(), futureQuoteEntity(fut1), req.entryDate);
+        }
+        resp.quoteWarnings = warnings.isEmpty() ? null : warnings;
         resp.entrySettlement = bondVal0;
         resp.exitSettlement = bondValExit;
         resp.bondIsin = bondIsin;
@@ -613,11 +689,43 @@ public class BondForwardCalculator {
     }
 
     private Double futureQuote(BondFutureMasterData bfmd) {
+        InstrumentQuote quote = futureQuoteEntity(bfmd);
+        return quote != null && quote.getBid() != null && quote.getBid() > 0 ? quote.getBid() : null;
+    }
+
+    private InstrumentQuote futureQuoteEntity(BondFutureMasterData bfmd) {
         InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getCode());
         if (quote == null && bfmd.getIsin() != null) {
             quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getIsin());
         }
-        return quote != null && quote.getBid() != null && quote.getBid() > 0 ? quote.getBid() : null;
+        return quote;
+    }
+
+    /**
+     * Titoli del paniere con il prezzo di quotazione di un giorno diverso
+     * dalla data di riferimento (es. settlement del giorno prima): i calcoli
+     * su prezzi di giorni diversi danno basis e implied repo senza senso.
+     */
+    private List<String> basketQuoteWarnings(String futureIsin, LocalDate referenceDate) {
+        List<String> warnings = new ArrayList<>();
+        BondFutureMasterData bfmd = bondFutureMasterDataDAO.getByCodeOrIsin(futureIsin);
+        for (DeliverableBonds d : bfmd.getDeliverables()) {
+            checkQuoteDate(warnings, d.getIsin(), instrumentQuoteDAO.findByMasterDataCode(d.getIsin()), referenceDate);
+        }
+        return warnings;
+    }
+
+    /**
+     * Avviso se la quotazione ha una data diversa da referenceDate; nessun
+     * avviso se la data non e' nota (provider che non la indicano).
+     */
+    static void checkQuoteDate(List<String> warnings, String code, InstrumentQuote quote, LocalDate referenceDate) {
+        if (quote == null || quote.getPriceDate() == null || referenceDate == null
+                || quote.getPriceDate().equals(referenceDate)) {
+            return;
+        }
+        warnings.add(code + ": price " + quote.getBid() + " " + quote.describePriceDate()
+                + ", not of the valuation date " + referenceDate);
     }
 
     // ------------------------------------------------------------------------

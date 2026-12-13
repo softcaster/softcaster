@@ -1,6 +1,7 @@
 import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
+import { Message } from 'primereact/message';
 import { InstrumentField, YCurveField } from './FormFields.tsx';
 import { useEffect, useState } from 'react';
 import type { PricingRequest, PricingResponse, YieldCurveDto, GenericMasterDataDto } from '../services/dto.ts';
@@ -57,6 +58,11 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
 
     return (
         <div className="surface-ground p-3 border-bottom-1 surface-border">
+            {/* prezzi del paniere (o del titolo coperto) di un giorno diverso dalla data di riferimento */}
+            {(results.quoteWarnings ?? []).length > 0 && (
+                <Message severity="warn" className="w-full justify-content-start mb-3"
+                    text={'Prices not of the reference date: ' + results.quoteWarnings!.join('; ')} />
+            )}
             {/* align-items-end è la chiave per la linea dritta */}
             <div className="grid p-fluid align-items-end">
 
@@ -204,7 +210,8 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
             </div>
 
             {/* Opzione di qualita' del venditore (consegna fisica): rendimenti del paniere spostati in
-                parallelo fino alla consegna con volatilita' normale; vuoto = non calcolata */}
+                parallelo fino alla consegna con volatilita' normale; vuoto = dalla superficie del
+                contratto (es. FV-VOL da QuikVol), se c'e', altrimenti non calcolata */}
             <h4 className="mt-4 mb-2">Delivery option (quality)</h4>
             <div className="grid p-fluid align-items-end">
                 <div className="col-12 md:col-3">
@@ -212,8 +219,17 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
                     <InputNumber
                         value={data.yieldVolatilityBp ?? null}
                         onValueChange={(e) => updateRequest('yieldVolatilityBp', e.value ?? undefined)}
-                        mode="decimal" maxFractionDigits={1} placeholder="e.g. 90 (empty = not computed)"
+                        mode="decimal" maxFractionDigits={1} placeholder="e.g. 90 (empty = vol surface, if any)"
                         inputStyle={{ textAlign: 'right' }}
+                        className="w-full" />
+                </div>
+                <OutputField label="Yield volatility used (bp/year)" value={results.yieldVolatilityBp} digits={1} />
+                <div className="col-12 md:col-6">
+                    <label className="block mb-2 font-bold text-sm">Volatility source</label>
+                    <InputText
+                        value={results.volatilitySource ?? ''}
+                        readOnly
+                        disabled
                         className="w-full" />
                 </div>
                 <OutputField label="Option value" value={results.deliveryOptionValue} digits={5} />
