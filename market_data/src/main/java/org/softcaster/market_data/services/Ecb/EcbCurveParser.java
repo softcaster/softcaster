@@ -25,16 +25,24 @@ public class EcbCurveParser {
     );
 
     /**
+     * Tasso di una scadenza e giorno della rilevazione (TIME_PERIOD).
+     */
+    public record EcbPoint(double rate, java.time.LocalDate date) {
+    }
+
+    /**
      * Parsa il JSON della BCE e restituisce una mappa filtrata solo con anni
      * interi e mesi puri.
      * @param fullJsonFromEcb
-     * @return 
+     * @return
      */
-    public Map<String, Double> parseAndFilterCurve(String fullJsonFromEcb) {
-        Map<String, Double> filteredCurve = new LinkedHashMap<>();
+    public Map<String, EcbPoint> parseAndFilterCurve(String fullJsonFromEcb) {
+        Map<String, EcbPoint> filteredCurve = new LinkedHashMap<>();
 
         try {
             JsonNode root = objectMapper.readTree(fullJsonFromEcb);
+            // giorni delle osservazioni (TIME_PERIOD, es. 2026-12-11): la chiave dell'osservazione e' l'indice
+            JsonNode periods = root.path("structure").path("dimensions").path("observation").path(0).path("values");
 
             // 1. Recupera il dizionario dei metadati delle scadenze
             JsonNode valuesNode = root.path("structure")
@@ -68,13 +76,20 @@ public class EcbCurveParser {
                         // Preleva il valore del tasso percentuale
                         JsonNode observations = content.path("observations");
                         if (observations.size() > 0) {
-                            JsonNode firstObs = observations.elements().next();
-                            double yieldValue = firstObs.get(0).asDouble();
+                            var obs = observations.fields().next();
+                            double yieldValue = obs.getValue().get(0).asDouble();
+                            java.time.LocalDate date = null;
+                            try {
+                                String period = periods.path(Integer.parseInt(obs.getKey())).path("id").asText("");
+                                date = period.length() >= 10 ? java.time.LocalDate.parse(period.substring(0, 10)) : null;
+                            } catch (RuntimeException e) {
+                                date = null; // data non leggibile: nessun controllo
+                            }
 
                             // Formatta la chiave in modo più leggibile (opzionale, es: "10-year maturity")
                             String cleanKey = maturityName.replace("Yield curve spot rate, ", "");
 
-                            filteredCurve.put(cleanKey, yieldValue);
+                            filteredCurve.put(cleanKey, new EcbPoint(yieldValue, date));
                         }
                     }
                 }

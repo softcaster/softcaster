@@ -27,7 +27,7 @@ import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
 
-record Result(String symbol, double value) {
+record Result(String symbol, double value, java.time.LocalDate date) {
 
 }
 
@@ -51,11 +51,12 @@ public class MutuiIt implements MarketDataManager {
 
             // Forza la chiusura immediata alla prima sequenza di "]]}"
             // ed esclude esplicitamente le altre label (Data, Fixing Pr., ecc.)
-            String regex = "(\\{\"label\":\"(Descrizione|Fixing)\",\"values\":\\[\\[.*?\\]\\]\\})";
+            String regex = "(\\{\"label\":\"(Descrizione|Fixing|Data)\",\"values\":\\[\\[.*?\\]\\]\\})";
             Pattern pattern = Pattern.compile(regex);
 
             String jsonDescrizione = null;
             String jsonFixing = null;
+            String jsonDate = null; // colonna "Data": giorno del fixing (il titolo della pagina non e' affidabile)
 
             for (Element script : scripts) {
                 String scriptText = script.data();
@@ -69,6 +70,9 @@ public class MutuiIt implements MarketDataManager {
                         jsonDescrizione = found;
                     } else if ("Fixing".equals(tipoLabel)) {
                         jsonFixing = found;
+                    } else if ("Data".equals(tipoLabel) && jsonDate == null) {
+                        // la prima colonna "Data" e' quella della tabella dei fixing (le altre: storici mensili)
+                        jsonDate = found;
                     }
                 }
             }
@@ -76,7 +80,8 @@ public class MutuiIt implements MarketDataManager {
             ObjectMapper om = new ObjectMapper();
             Root rootFixing = om.readValue(jsonFixing, Root.class);
             Root rootDescription = om.readValue(jsonDescrizione, Root.class);
-            List<Result> resultList = getResultList(rootDescription, rootFixing);
+            Root rootDate = jsonDate == null ? null : om.readValue(jsonDate, Root.class);
+            List<Result> resultList = getResultList(rootDescription, rootFixing, rootDate);
             if (resultList != null && !resultList.isEmpty()) {
                 nodes = new ArrayList<>();
                 Node node = null;
@@ -106,7 +111,7 @@ public class MutuiIt implements MarketDataManager {
         return markets;
     }
 
-    private List<Result> getResultList(Root rootDescription, Root rootFixing) {
+    private List<Result> getResultList(Root rootDescription, Root rootFixing, Root rootDate) {
         List<Result> resultList = null;
 
         if (rootDescription != null && rootDescription.values != null && !rootDescription.values.isEmpty()
@@ -129,7 +134,7 @@ public class MutuiIt implements MarketDataManager {
                         String fixing = fixingRow.get(0);
                         double fixingValue = Converter.toDouble(fixing, false);
                         // Creiamo l'oggetto Result e lo aggiungiamo alla lista
-                        Result result = new Result(descrizione, fixingValue);
+                        Result result = new Result(descrizione, fixingValue, fixingDate(rootDate, i));
                         resultList.add(result);
                     } catch (ParseException ex) {
                         LoggerMgr.logError(ex.getLocalizedMessage());
@@ -139,6 +144,22 @@ public class MutuiIt implements MarketDataManager {
             }
         }
         return resultList;
+    }
+
+    /**
+     * Giorno del fixing della riga i (colonna "Data", gg/mm/aaaa), null se
+     * manca o non e' leggibile.
+     */
+    private static java.time.LocalDate fixingDate(Root rootDate, int i) {
+        if (rootDate == null || rootDate.values == null || i >= rootDate.values.size() || rootDate.values.get(i).isEmpty()) {
+            return null;
+        }
+        try {
+            return java.time.LocalDate.parse(rootDate.values.get(i).get(0).trim(),
+                    java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     private OffsetType getOffsetType(String offsetTypeStr) {
@@ -180,7 +201,7 @@ public class MutuiIt implements MarketDataManager {
                 DaycountBasis.EUR_30_360,
                 Compounding.COMPOUNDED,
                 CurveNodeType.SWAP,
-                new Data(result.value()/100., result.value()/100.));
+                new Data(result.value()/100., result.value()/100., result.date(), null));
 
         return node;
     }

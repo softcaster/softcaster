@@ -68,9 +68,11 @@ public class CmeGroup implements MarketDataManager {
 
             ObjectMapper om = new ObjectMapper();
             List<SofrRatesFixing> sofrRates = null;
+            java.time.LocalDate stripDate = null; // giorno dei tassi Term SOFR
             try {
                 SofrRoot root = om.readValue(cleanResponse, SofrRoot.class);
                 sofrRates = root.resultsStrip.get(0).rates.sofrRatesFixing;
+                stripDate = rateDate(root.resultsStrip.get(0).date);
             } catch (JsonProcessingException ex) {
                 LoggerMgr.logError(ex.getLocalizedMessage());
                 return;
@@ -91,7 +93,7 @@ public class CmeGroup implements MarketDataManager {
                                 LoggerMgr.logError(ex.getLocalizedMessage());
                                 value = 0.;
                             }
-                            data = new Data(value / 100., value / 100.);
+                            data = new Data(value / 100., value / 100., stripDate, null);
                             Node newNode = new Node(node.symbol(),
                                     node.offset(),
                                     node.daycount(),
@@ -111,7 +113,7 @@ public class CmeGroup implements MarketDataManager {
                         String jsonData = sofrOvn.data.get(0).data;
                         JsonNode root = om.readTree(jsonData);
                         value = root.get("dailyRate").asDouble();
-                        data = new Data(value / 100., value / 100.);
+                        data = new Data(value / 100., value / 100., rateDate(root.path("refRateDt").asText(null)), null); // giorno del fixing SOFR
                         Offset offset = new Offset(1, OffsetType.DAYS);
                         Node nodeOvn = new Node("Ovn",
                                 offset,
@@ -143,6 +145,7 @@ public class CmeGroup implements MarketDataManager {
 
             // Tassi a data corrente
             ArrayList<EsterRate> eRates = esterRates.get(0).rates;
+            java.time.LocalDate esterDate = rateDate(esterRates.get(0).date); // giorno dei tassi Term €STR
 
             ProviderHelper helper = ProviderHelper.getInstance();
             if (esterRates != null && helper != null) {
@@ -159,7 +162,7 @@ public class CmeGroup implements MarketDataManager {
                             value = 0.;
                         }
 
-                        data = new Data(value / 100., value / 100.);
+                        data = new Data(value / 100., value / 100., esterDate, null);
                         Node newNode = new Node(node.symbol(),
                                 node.offset(),
                                 node.daycount(),
@@ -176,7 +179,8 @@ public class CmeGroup implements MarketDataManager {
                             .execute()
                             .body();
                     EsterOvn esterOvn = om.readValue(jsonResponse, EsterOvn.class);
-                    data = new Data(esterOvn.value / 100., esterOvn.value / 100.);
+                    // giorno del fixing €STR (pubblicato il giorno lavorativo dopo)
+                    data = new Data(esterOvn.value / 100., esterOvn.value / 100., rateDate(esterOvn.date), null);
                     Offset offset = new Offset(1, OffsetType.DAYS);
                     Node nodeOvn = new Node("Ovn",
                             offset,
@@ -199,6 +203,33 @@ public class CmeGroup implements MarketDataManager {
         } else if (idCurve.equals("TERMESTR")) {
             parseResponseTermEster();
         }
+    }
+
+    /**
+     * Giorno dei tassi dai campi data delle risposte: aaaa-mm-gg (anche con
+     * l'ora), aaaammgg o mm/gg/aaaa; null se manca o non e' leggibile (nessun
+     * controllo della data).
+     */
+    static java.time.LocalDate rateDate(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String s = text.trim();
+        try {
+            if (s.matches("\\d{4}-\\d{2}-\\d{2}.*")) {
+                return java.time.LocalDate.parse(s.substring(0, 10));
+            }
+            if (s.matches("\\d{8}")) {
+                return java.time.LocalDate.parse(s, java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+            }
+            if (s.matches("\\d{1,2}/\\d{1,2}/\\d{4}.*")) {
+                return java.time.LocalDate.parse(s.split("\\s")[0], java.time.format.DateTimeFormatter.ofPattern("M/d/yyyy"));
+            }
+        } catch (java.time.format.DateTimeParseException e) {
+            // formato inatteso
+        }
+        LoggerMgr.logError("CmeGroup: unexpected date '" + text + "', rates date not checked");
+        return null;
     }
 
     private double parseQuote(String quote) throws ParseException {

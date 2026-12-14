@@ -88,6 +88,14 @@ public class MarketDataProviderService {
 
         List<MarketQuote> newInput = null;
         List<Node> nodes = referenceDate == null ? mdm.getRates(curveId) : mdm.getRates(curveId, referenceDate);
+        if (nodes != null && !nodes.isEmpty() && referenceDate != null) {
+            String wrong = wrongDates(nodes, referenceDate);
+            if (wrong != null) {
+                org.softcaster.commons.utils.LoggerMgr.logError(provider + " " + curveId + " not loaded, rates not of "
+                        + referenceDate + ": " + wrong);
+                return null;
+            }
+        }
         if (nodes != null && !nodes.isEmpty()) {
             newInput = new ArrayList<>();
             MarketQuote marketQuote;
@@ -120,6 +128,33 @@ public class MarketDataProviderService {
             }
         }
         return providers;
+    }
+
+    // fixing overnight (SOFR, €STR): quello di D si pubblica il giorno lavorativo dopo, la curva di D usa
+    // l'ultimo noto; ammesso fino a OVERNIGHT_MAX_DAYS giorni prima (fine settimana e festivi)
+    private static final int OVERNIGHT_MAX_DAYS = 5;
+
+    /**
+     * Nodi con una data diversa da referenceDate (descrizione per il log),
+     * null se tutti coerenti. I nodi senza data (provider che non la danno)
+     * non si controllano; un overnight (1 giorno) puo' essere dei giorni
+     * prima, mai dopo.
+     */
+    static String wrongDates(List<Node> nodes, java.time.LocalDate referenceDate) {
+        List<String> wrong = new ArrayList<>();
+        for (Node n : nodes) {
+            java.time.LocalDate d = n.data() == null ? null : n.data().priceDate();
+            if (d == null || d.equals(referenceDate)) {
+                continue;
+            }
+            boolean overnight = n.offset() != null && n.offset().step() == 1
+                    && n.offset().offsetType() == org.softcaster.engine.enums.OffsetType.DAYS;
+            if (overnight && d.isBefore(referenceDate) && !d.isBefore(referenceDate.minusDays(OVERNIGHT_MAX_DAYS))) {
+                continue;
+            }
+            wrong.add(n.symbol() + " " + d);
+        }
+        return wrong.isEmpty() ? null : String.join(", ", wrong);
     }
 
     private MarketQuote getMarketQuote(Node node) {

@@ -124,7 +124,10 @@ public class YieldCurvePanel extends FndtAbstactPanel {
                 // chiave per il provider (provider_code o codice della curva), tassi alla data ufficiale
                 List<MarketQuote> newInput = mdsp.getNewInput(bean.getYieldCurve().getProvider(),
                         bean.getYieldCurve().getProviderKey(), mds.getOfficialDate());
-                mds.updateYieldCurve(bean.getYieldCurve().getCode(),newInput);
+                // nessun tasso: il provider ha gia' scritto nel log il motivo, la curva resta quella caricata
+                if (newInput != null && !newInput.isEmpty()) {
+                    mds.updateYieldCurve(bean.getYieldCurve().getCode(), newInput);
+                }
             }
         }
     }

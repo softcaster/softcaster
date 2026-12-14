@@ -36,19 +36,35 @@ public class Ecb implements MarketDataManager {
 
     @Override
     public List<Node> getRates(String curveId) {
-        String rawJson = client.fetchFullCurve();
-        EcbCurveParser parser = new EcbCurveParser();
-        Map<String, Double> data = parser.parseAndFilterCurve(rawJson);
+        return getRates(curveId, null);
+    }
 
-        data.forEach((String maturity, Double rate) -> {
-            Node node = getNode(maturity, rate);
-            rates.add(node);
+    /**
+     * Curva BCE del giorno indicato (null = ultimo giorno disponibile); ogni
+     * nodo ha la data della rilevazione.
+     */
+    @Override
+    public List<Node> getRates(String curveId, java.time.LocalDate referenceDate) {
+        rates.clear();
+        String rawJson = client.fetchFullCurve(referenceDate);
+        if (rawJson == null || rawJson.isBlank()) {
+            LoggerMgr.logError("Ecb: no yield curve" + (referenceDate == null ? "" : " for " + referenceDate));
+            return rates;
+        }
+        EcbCurveParser parser = new EcbCurveParser();
+        Map<String, EcbCurveParser.EcbPoint> data = parser.parseAndFilterCurve(rawJson);
+
+        data.forEach((maturity, point) -> {
+            Node node = getNode(maturity, point.rate(), point.date());
+            if (node != null) {
+                rates.add(node);
+            }
         });
 
         return rates;
     }
 
-    private Node getNode(String maturity, Double rate) {
+    private Node getNode(String maturity, double rate, java.time.LocalDate date) {
         try {
             long step = Converter.toInt(maturity.split("-")[0]);
             String type = maturity.split("-")[1].split(" ")[0];
@@ -62,7 +78,7 @@ public class Ecb implements MarketDataManager {
                 }
             }
             Offset offset = new Offset(step, offsetType);
-            Data data = new Data(rate / 100., rate / 100.);
+            Data data = new Data(rate / 100., rate / 100., date, null);
             return new Node(maturity, offset, DaycountBasis.ACT_365, Compounding.CONTINUOUS, CurveNodeType.ZERO_RATES, data);
         } catch (ParseException ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());

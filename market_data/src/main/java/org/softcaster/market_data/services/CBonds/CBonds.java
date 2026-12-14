@@ -199,7 +199,8 @@ public class CBonds implements MarketDataManager {
             CbondsIndexResponse cbondsIndexResponse = mapper.readValue(response.body(), CbondsIndexResponse.class);
             Double value = cbondsIndexResponse.getCbondsIndexValueNumeric();
             if (value == null || !Double.isFinite(value)) {
-                LoggerMgr.logError("CBonds " + link.symbol() + ": no value at " + referenceDate);
+                LoggerMgr.logError("CBonds " + link.symbol() + ": no value at " + referenceDate
+                        + (cbondsIndexResponse.isValueMasked() ? " (not published yet)" : ""));
                 return null;
             }
             LocalDate valueDate = valueDate(cbondsIndexResponse.getDatetime());
@@ -209,7 +210,7 @@ public class CBonds implements MarketDataManager {
             }
             double rate = value / 100.;
             Offset offset = getOffset(link.symbol());
-            Data data = new Data(rate, rate);
+            Data data = new Data(rate, rate, valueDate != null ? valueDate : referenceDate, null);
             return new Node(link.symbol(), offset, DaycountBasis.ACT_360, getCompounding(offset), getCurveNodeType(offset), data);
 
         } catch (Exception ex) {

@@ -18,7 +18,8 @@ public class CbondsIndexResponse {
     private String cbondsIndexValue;
 
     @JsonProperty("CbondsIndexValue.numeric")
-    private Double cbondsIndexValueNumeric;
+    // testo: per i valori non disponibili (giorno non ancora pubblicato) CBonds scrive "***"
+    private String cbondsIndexValueNumeric;
 
     @JsonProperty("group_id")
     private String groupId;
@@ -67,11 +68,28 @@ public class CbondsIndexResponse {
         this.cbondsIndexValue = cbondsIndexValue;
     }
 
+    /**
+     * Valore numerico, null se manca o non e' un numero (es. "***").
+     */
     public Double getCbondsIndexValueNumeric() {
-        return cbondsIndexValueNumeric;
+        if (cbondsIndexValueNumeric == null || cbondsIndexValueNumeric.isBlank()) {
+            return null;
+        }
+        try {
+            return Double.valueOf(cbondsIndexValueNumeric.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
-    public void setCbondsIndexValueNumeric(Double cbondsIndexValueNumeric) {
+    /**
+     * true se CBonds ha mascherato il valore ("***": non ancora disponibile).
+     */
+    public boolean isValueMasked() {
+        return cbondsIndexValueNumeric != null && cbondsIndexValueNumeric.trim().startsWith("*");
+    }
+
+    public void setCbondsIndexValueNumeric(String cbondsIndexValueNumeric) {
         this.cbondsIndexValueNumeric = cbondsIndexValueNumeric;
     }
 
