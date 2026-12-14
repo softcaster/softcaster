@@ -317,7 +317,8 @@ public class CurrPairPanel extends FndtAbstactPanel {
 
         // Ricava i prezzi da provider
         MarketDataProviderService providerService = mDSFacade.getProviderService();
-        Map<String, Node> nodes = providerService.getSpotPrices(tokens, org.softcaster.market_data.core.enums.Market.CURRENCIES);
+        Map<String, Node> nodes = providerService.getSpotPrices(tokens, org.softcaster.market_data.core.enums.Market.CURRENCIES,
+                mDSFacade.getMarketDataService().getOfficialDate()); // giorno dei prezzi per i provider storici (FedInvest)
 
         // Aggiorno dati in memoria
         for (CurrencyPairBean bean : forexBeanList) {

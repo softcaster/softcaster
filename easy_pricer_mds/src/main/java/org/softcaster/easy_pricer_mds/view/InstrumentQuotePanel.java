@@ -328,7 +328,8 @@ public class InstrumentQuotePanel extends FndtAbstactPanel {
 
         // Ricava i prezzi da provider
         MarketDataProviderService providerService = mDSFacade.getProviderService();
-        Map<String, Node> nodes = providerService.getSpotPrices(tokens, market);
+        Map<String, Node> nodes = providerService.getSpotPrices(tokens, market,
+                mDSFacade.getMarketDataService().getOfficialDate()); // giorno dei prezzi per i provider storici (FedInvest)
 
         // Aggiorno dati in memoria
         Node node = null;

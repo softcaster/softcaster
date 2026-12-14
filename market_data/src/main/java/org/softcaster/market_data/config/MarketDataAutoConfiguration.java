@@ -13,7 +13,9 @@ import org.softcaster.market_data.services.BorsaItaliana.BorsaItaliana;
 import org.softcaster.market_data.services.BusinessInsider.BusinessInsider;
 import org.softcaster.market_data.services.CBonds.CBonds;
 import org.softcaster.market_data.services.Cnbc.Cnbc;
+import org.softcaster.market_data.services.DeutscheBorse.DeutscheBorse;
 import org.softcaster.market_data.services.Divvy.Divvy;
+import org.softcaster.market_data.services.FedInvest.FedInvest;
 import org.softcaster.market_data.services.Ecb.Ecb;
 import org.softcaster.market_data.services.Eurext.Eurex;
 import org.softcaster.market_data.services.JPX.JapanExchangeGroup;
@@ -127,5 +129,17 @@ public class MarketDataAutoConfiguration {
     public MarketDataManagerProvider divvyProvider() {
 
         return () -> new Divvy();
+    }
+    
+    @Bean(name = "DeutscheBorseProvider")
+    public MarketDataManagerProvider deutscheBorseProvider() {
+
+        return () -> new DeutscheBorse();
+    }
+
+    @Bean(name = "FedInvestProvider")
+    public MarketDataManagerProvider fedInvestProvider() {
+
+        return () -> new FedInvest();
     }
 }

@@ -20,6 +20,19 @@ public class MarketDataProviderService {
     MarketDataManagerFactory factory;
 
     public Map<String, Node> getSpotPrices(List<TokenItem> tokens, Market market) {
+        return getSpotPrices(tokens, market, null);
+    }
+
+    /**
+     * Prezzi dai provider.
+     *
+     * @param tokens titoli e provider
+     * @param market mercato
+     * @param referenceDate giorno dei prezzi (es. data ufficiale) per i provider
+     * che danno prezzi storici (FedInvest); null = gli ultimi disponibili
+     * @return nodi per simbolo
+     */
+    public Map<String, Node> getSpotPrices(List<TokenItem> tokens, Market market, java.time.LocalDate referenceDate) {
         MarketDataManager mdm = null;
         Node node = null;
         Map<String, Node> nodes = new HashMap<>();
@@ -28,7 +41,8 @@ public class MarketDataProviderService {
             if (mdm != null) {
                 // un titolo che fallisce resta senza quotazione, gli altri si scaricano
                 try {
-                    node = mdm.getQuote(token.symbol(), market);
+                    node = referenceDate == null ? mdm.getQuote(token.symbol(), market)
+                            : mdm.getQuote(token.symbol(), market, referenceDate);
                 } catch (RuntimeException ex) {
                     org.softcaster.commons.utils.LoggerMgr.logError(token.provider() + " " + token.symbol() + ": " + ex);
                     node = null;

@@ -50,7 +50,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        testEurext();
+        // testEurext();
+        testDeutscheBorse();
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
@@ -98,7 +99,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
             // catena di dicembre 2026, strike 6000-6400 (call e put)
             try {
-            System.out.println("catena OBTP 19/2/2027");
+                System.out.println("catena OBTP 19/2/2027");
                 List<OptionSeries> chain = EurexApiClient.findSeries("OBTP", LocalDate.of(2027, 2, 19), 115.0, 118.0, null);
                 for (OptionSeries s : chain) {
                     System.out.println(s.isin() + "\t" + s.strike() + "\t" + s.callPut() + "\t" + s.settlementPrice());
@@ -353,6 +354,16 @@ public class MarketDataManagerTest implements CommandLineRunner {
             // USX@USX-20261218-12750
             // LGB@LGBH27
             Node node = mdm.getQuote("CA135087U287", Market.BONDS);
+            if (node != null) {
+                System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+        }
+    }
+
+    private void testDeutscheBorse() {
+        MarketDataManager mdm = factory.getInstance("DeutscheBorse");
+        if (mdm != null) {
+            Node node = mdm.getQuote("IT0001444378", Market.BONDS);
             if (node != null) {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
             }

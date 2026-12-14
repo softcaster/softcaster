@@ -9,6 +9,14 @@ public interface MarketDataManager {
     Node getQuote(String ticker, Market market);
 
     /**
+     * Prezzo di un giorno preciso, per i provider con prezzi storici; gli
+     * altri danno l'ultimo prezzo (la data del prezzo e' in Data.priceDate).
+     */
+    default Node getQuote(String ticker, Market market, LocalDate referenceDate) {
+        return getQuote(ticker, market);
+    }
+
+    /**
      * Tassi di una curva, alla data piu' recente disponibile.
      *
      * @param curveId chiave della curva per il provider (yield_curve.provider_code,

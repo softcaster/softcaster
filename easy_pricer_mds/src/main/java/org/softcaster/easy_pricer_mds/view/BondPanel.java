@@ -325,7 +325,8 @@ public class BondPanel extends FndtAbstactPanel {
         
         // Ricava i prezzi da provider
         MarketDataProviderService providerService = mDSFacade.getProviderService();
-        Map<String, Node> nodes = providerService.getSpotPrices(tokens, Market.BONDS);
+        Map<String, Node> nodes = providerService.getSpotPrices(tokens, Market.BONDS,
+                mDSFacade.getMarketDataService().getOfficialDate()); // giorno dei prezzi per i provider storici (FedInvest)
 
         // Aggiorna lista bonds
         Node node = null;
