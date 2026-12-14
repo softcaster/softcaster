@@ -3,9 +3,18 @@
  */
 package org.softcaster.easy_pricer_incubator;
 
-import org.softcaster.easy_pricer_incubator.accumulator.FxAccumulator;
-import org.softcaster.easy_pricer_incubator.accumulator.HestonSlvQePricer;
-import org.softcaster.easy_pricer_incubator.accumulator.LocalVolSurface;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
 
 /**
  *
@@ -13,47 +22,64 @@ import org.softcaster.easy_pricer_incubator.accumulator.LocalVolSurface;
  */
 public class Easy_pricer_incubator {
 
-    public static void main(String[] args) {
-        // Definizione dei nodi discreti della superficie di mercato
-        double[] marketTimes = {0.0, 0.25, 0.50, 1.00}; // Scadenze a 0, 3 mesi, 6 mesi, 1 anno
-        double[] marketStrikes = {0.9500, 1.0500, 1.1000, 1.1500, 1.2500}; // Range di tassi spot EUR/USD
+    private static final String SALT
+            = "w4icATTGtnjAZMbkL3kJwxMfEAKDa3MN";
 
-        // Matrice di Leverage Function (Valori estratti dal modulo di calibrazione PDE della banca)
-        // Riga = Tempo, Colonna = Strike
-        double[][] leverageMatrix = {
-            {1.02, 1.00, 0.98, 1.01, 1.05}, // t = 0.00
-            {1.04, 1.01, 0.99, 1.02, 1.07}, // t = 0.25
-            {1.05, 1.02, 1.00, 1.04, 1.09}, // t = 0.50
-            {1.06, 1.03, 1.01, 1.05, 1.12} // t = 1.00
-        };
-
-        // Creazione dell'istanza della superficie
-        LocalVolSurface realSLVSurface = new LocalVolSurface(marketTimes, marketStrikes, leverageMatrix);
-
-        // Parametri Heston e di Mercato
-        double s0 = 1.1000;
-        double v0 = 0.0121;
-        double kappa = 2.0;
-        double theta = 0.0144;
-        double xi = 0.3;
-        double rho = -0.4;
-        double rDomestic = 0.035;
-        double rForeign = 0.045;
-
-        // Istanziazione del pricer quantitativo QE Parallelo
-        HestonSlvQePricer pricer = new HestonSlvQePricer(kappa, theta, xi, rho, rDomestic, rForeign, realSLVSurface);
-
-        // Contratto Accumulator: Strike 1.07, KO 1.14, Leva 2x, 60 giorni osservazione, 10.000 importo giornaliero
-        FxAccumulator accumulator = new FxAccumulator(1.0700, 1.1400, 2.0, 60, 100000.0);
-
-        // Esecuzione pricing con 250.000 sentieri Monte Carlo
-        int paths = 250000;
-        long startTime = System.currentTimeMillis();
-        double fairValue = pricer.price(accumulator, s0, v0, paths);
-        long endTime = System.currentTimeMillis();
-
-        System.out.printf("Fair Value Calcolato: %.4f EUR\n", fairValue);
-        System.out.println("Tempo di elaborazione computazionale su ForkJoinPool: " + (endTime - startTime) + " ms");
+    private static String md5(String value) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("MD5");
+        byte[] digest = md.digest(
+                value.getBytes(StandardCharsets.UTF_8)
+        );
+        return HexFormat.of().formatHex(digest);
     }
 
+    public static void main(String[] args) throws Exception {
+
+        String url
+                = "https://api.live.deutsche-boerse.com/v1/global_search/limitedsearch/en"
+                + "?searchTerms=IT0001444378";
+
+        Instant now = Instant.now();
+
+        String clientDate = DateTimeFormatter
+                .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+                .withZone(ZoneOffset.UTC)
+                .format(now);
+
+        String traceId = md5(
+                clientDate + url + SALT
+        );
+
+        String security = md5(
+                LocalDateTime.now().format(
+                        DateTimeFormatter.ofPattern("yyyyMMddHHmm")
+                )
+        );
+
+        HttpClient client = HttpClient.newHttpClient();
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Accept-Language", "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7")
+                .header("Origin", "https://live.deutsche-boerse.com")
+                .header("Referer", "https://live.deutsche-boerse.com/")
+                .header("User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                        + "Chrome/159.0.0.0 Safari/537.36")
+                .header("Client-Date", clientDate)
+                .header("X-Client-TraceId", traceId)
+                .header("X-Security", security)
+                .GET()
+                .build();
+
+        HttpResponse<String> response = client.send(
+                request,
+                HttpResponse.BodyHandlers.ofString()
+        );
+
+        System.out.println("HTTP: " + response.statusCode());
+        System.out.println(response.body());
+    }
 }
