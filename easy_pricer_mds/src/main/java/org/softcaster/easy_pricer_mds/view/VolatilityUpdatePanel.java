@@ -280,6 +280,17 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                         continue;
                     }
                     Path file = VolatilityImportHelper.surfaceFile(Path.of(directory), code).orElse(null);
+                    // griglie QuikStrike Settlements (EURUSD-VOL_EUUH7_20261216.txt): valgono se non piu' vecchie del file unico
+                    List<Path> grids = VolatilityImportHelper.settlementGridFiles(Path.of(directory), code);
+                    LocalDate gridDate = grids.isEmpty() ? null : VolatilityImportHelper.surfaceFileDate(grids.get(0));
+                    LocalDate fileDate = file == null ? null : VolatilityImportHelper.surfaceFileDate(file);
+                    if (gridDate != null && (fileDate == null || !gridDate.isBefore(fileDate))) {
+                        VolatilityImportHelper.ImportResult r = mDSFacade.getVolatilityImportHelper().importSettlementGrids(
+                                code, grids, bean.getFutureSymbol(), mDSFacade.getMarketDataService().getOfficialDate());
+                        sb.append("\n- QuikStrike settlements, ").append(grids.size()).append(" file(s): ").append(r.describe());
+                        imported++;
+                        continue;
+                    }
                     if (file == null) {
                         sb.append("\n- ").append(code).append(": no file ").append(code).append(".csv");
                         continue;

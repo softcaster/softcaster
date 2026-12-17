@@ -9,7 +9,6 @@ import java.util.List;
 import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
-import static org.softcaster.market_data.core.enums.Market.BONDS;
 
 /**
  *
@@ -18,14 +17,16 @@ import static org.softcaster.market_data.core.enums.Market.BONDS;
 public class BorsaItaliana implements MarketDataManager {
 
     private BorsaItalianaApiClient client = null;
+    private BorsaItalianaSettlApiClient settlClient = null;
 
     public BorsaItaliana() {
         client = new BorsaItalianaApiClient();
+        settlClient = new BorsaItalianaSettlApiClient();
     }
 
     @Override
     public Node getQuote(String ticker, Market market) {
-        return client.getQuote(ticker, market);
+        return settlClient.getQuote(ticker, market);
     }
 
     @Override
