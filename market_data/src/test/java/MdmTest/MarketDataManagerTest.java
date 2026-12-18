@@ -6,6 +6,7 @@ package MdmTest;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import org.softcaster.commons.utils.FileUtil;
@@ -51,11 +52,11 @@ public class MarketDataManagerTest implements CommandLineRunner {
     @Override
     public void run(String... args) throws Exception {
         // testEurext();
-        testDeutscheBorse();
+        // testDeutscheBorse();
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
-        // testMutuiIt();
+        testMutuiIt();
         // testEcb();
         // testBlueGammaOis();
         // providers();
@@ -195,7 +196,14 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
         MarketDataManager mdm = factory.getInstance("MutuiIt");
         if (mdm != null) {
-            List<Node> rates = mdm.getRates("");
+            DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            LocalDate date = LocalDate.parse("17/12/2026", DATE_FORMAT);
+            List<Node> rates = mdm.getRates("", date);
+            if (rates != null && !rates.isEmpty()) {
+                for (Node node : rates) {
+                    System.out.println(node.symbol() + "\t" + node.data().bid());
+                }
+            }
         }
     }
 

@@ -7,6 +7,7 @@ package org.softcaster.market_data.services.MutuiIt;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.text.ParseException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -33,7 +34,9 @@ record Result(String symbol, double value, java.time.LocalDate date) {
 
 public class MutuiIt implements MarketDataManager {
 
+    private EurirsScraper scraper = null;
     public MutuiIt() {
+        scraper = new EurirsScraper();
     }
 
     @Override
@@ -41,6 +44,11 @@ public class MutuiIt implements MarketDataManager {
         return null;
     }
 
+    @Override
+    public List<Node> getRates(String curveId, LocalDate referenceDate) {
+        return scraper.getRates(curveId, referenceDate);
+    }
+    
     @Override
     public List<Node> getRates(String curveId) {
         try {
