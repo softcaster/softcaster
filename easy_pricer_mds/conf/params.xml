@@ -16,4 +16,8 @@
         <name>CME_VOL_SURFACES</name>
         <value>EURUSD-VOL:EUU:6E</value>
     </param>
+    <param>
+        <name>TWELVEDATA_API_KEY</name>
+        <value>f8a0c5d99168459e921fa40354166102</value>
+    </param>
 </params>

@@ -4,6 +4,7 @@
  */
 package org.softcaster.market_data.services.Twelvedata;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.softcaster.market_data.core.MarketDataManager;
@@ -20,12 +21,21 @@ public class Twelvedata implements MarketDataManager {
 
     @Override
     public Node getQuote(String ticker, Market market) {
-        if (!ticker.isEmpty()) {
-            String requestSymbol = ticker.substring(0, 3) + "/" + ticker.substring(3, 6);
-            return client.getRate(requestSymbol);
-        } else {
+        return getQuote(ticker, market, null);
+    }
+
+    /**
+     * Cambio del giorno indicato (es. data ufficiale) all'ora del settlement
+     * CME, coerente con future e volatilita' CME; mai di un altro giorno.
+     * referenceDate null = cambio corrente.
+     */
+    @Override
+    public Node getQuote(String ticker, Market market, LocalDate referenceDate) {
+        if (market != Market.CURRENCIES || ticker == null || ticker.length() != 6) {
             return null;
         }
+        String symbol = ticker.substring(0, 3) + "/" + ticker.substring(3);
+        return referenceDate == null ? client.getRate(symbol) : client.getRate(symbol, referenceDate);
     }
 
     @Override

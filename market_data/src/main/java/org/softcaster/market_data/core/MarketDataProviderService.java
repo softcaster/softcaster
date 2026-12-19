@@ -29,14 +29,15 @@ public class MarketDataProviderService {
      * @param tokens titoli e provider
      * @param market mercato
      * @param referenceDate giorno dei prezzi (es. data ufficiale) per i provider
-     * che danno prezzi storici (FedInvest); null = gli ultimi disponibili
+     * che danno prezzi storici (FedInvest, Twelvedata); null = gli ultimi disponibili
      * @return nodi per simbolo
      */
     public Map<String, Node> getSpotPrices(List<TokenItem> tokens, Market market, java.time.LocalDate referenceDate) {
         MarketDataManager mdm = null;
         Node node = null;
         Map<String, Node> nodes = new HashMap<>();
-        for (TokenItem token : tokens) {
+        // una sola richiesta per simbolo: USDJPY e l'inversa JPYUSD chiedono la stessa coppia
+        for (TokenItem token : new java.util.LinkedHashSet<>(tokens)) {
             mdm = factory.getInstance(token.provider());
             if (mdm != null) {
                 // un titolo che fallisce resta senza quotazione, gli altri si scaricano
