@@ -154,6 +154,12 @@ public class MtMPollingJob implements IMtmDataHelper {
         // data ufficiale, prezzi e curve di chiusura: caricati a inizio chiusura
         // (/internal/system/market_data), non si ricaricano
         LocalDate valuationDate = getOfficialDate();
+        // un giro di polling o un MtM a richiesta li avrebbe sostituiti con gli ultimi prezzi
+        if (valuationDate == null || !valuationDate.equals(marketDataService.getOfficialPricesDate())) {
+            return EodTaskResult.failed(EodStep.MTM, valuationDate, "Official prices of " + valuationDate
+                    + " not loaded (prices in use: " + (marketDataService.getOfficialPricesDate() == null
+                    ? "latest" : marketDataService.getOfficialPricesDate()) + "). Start the end of day again");
+        }
 
         List<PositionDetail> details = positionDetailDAO.findAll();
         Set<Integer> failed = new HashSet<>();

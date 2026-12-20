@@ -7,7 +7,6 @@ package org.softcaster.easy_pricer_mds.ui.model;
 import java.util.List;
 import org.softcaster.commons.ui.model.FndtTableModel;
 import org.softcaster.easy_pricer_mds.bean.InstrumentQuoteBean;
-import org.softcaster.easy_pricer_mds.bean.FxFutBean;
 
 /**
  *

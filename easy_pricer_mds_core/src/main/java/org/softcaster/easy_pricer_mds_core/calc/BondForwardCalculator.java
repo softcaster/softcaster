@@ -19,7 +19,6 @@ import org.softcaster.core.data.BondFutureMasterData;
 import org.softcaster.core.data.BondFutureMasterDataDAO;
 import org.softcaster.core.data.DeliverableBonds;
 import org.softcaster.core.data.InstrumentQuote;
-import org.softcaster.core.data.InstrumentQuoteDAO;
 import org.softcaster.core.data.SecurityMasterData;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.easy_pricer_mds_core.Calendar;
@@ -71,7 +70,6 @@ public class BondForwardCalculator {
 
     private final BondFutureMasterDataDAO bondFutureMasterDataDAO;
     private final SecurityMasterDataDAO smdDAO;
-    private final InstrumentQuoteDAO instrumentQuoteDAO;
     private final MarketDataService marketDataService;
     private final XRBForwardPricer bondForwardPricer;
     // titolo coperto nella copertura con il future
@@ -81,7 +79,6 @@ public class BondForwardCalculator {
 
     public BondForwardCalculator(BondFutureMasterDataDAO bondFutureMasterDataDAO,
             SecurityMasterDataDAO smdDAO,
-            InstrumentQuoteDAO instrumentQuoteDAO,
             MarketDataService marketDataService,
             XRBForwardPricer bondForwardPricer,
             CashFlowInstrumentCalculator cashFlowInstrumentCalculator,
@@ -89,7 +86,6 @@ public class BondForwardCalculator {
         this.volatilityProvider = Objects.requireNonNull(volatilityProvider);
         this.bondFutureMasterDataDAO = Objects.requireNonNull(bondFutureMasterDataDAO);
         this.smdDAO = Objects.requireNonNull(smdDAO);
-        this.instrumentQuoteDAO = Objects.requireNonNull(instrumentQuoteDAO);
         this.marketDataService = Objects.requireNonNull(marketDataService);
         this.bondForwardPricer = Objects.requireNonNull(bondForwardPricer);
         this.cashFlowInstrumentCalculator = Objects.requireNonNull(cashFlowInstrumentCalculator);
@@ -170,7 +166,7 @@ public class BondForwardCalculator {
         if (cleanPrice != null && cleanPrice > 0) {
             spot = cleanPrice;
         } else {
-            InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(smd.getIsin());
+            InstrumentQuote quote = marketDataService.findQuote(smd.getIsin());
             if (quote == null) {
                 throw new IllegalArgumentException("Prezzo mancante per " + isin);
             }
@@ -279,7 +275,7 @@ public class BondForwardCalculator {
             checkQuoteDate(warnings, request.isin, futureQuote, request.referenceDate);
         }
         if (hedge && (request.hedgePrice == null || request.hedgePrice <= 0)) {
-            checkQuoteDate(warnings, response.hedgeIsin, instrumentQuoteDAO.findByMasterDataCode(response.hedgeIsin),
+            checkQuoteDate(warnings, response.hedgeIsin, marketDataService.findQuote(response.hedgeIsin),
                     request.referenceDate);
         }
         response.quoteWarnings = warnings.isEmpty() ? null : warnings;
@@ -467,7 +463,7 @@ public class BondForwardCalculator {
         // prezzi di quotazione usati all'ingresso di un giorno diverso dalla data di ingresso
         List<String> warnings = basketQuoteWarnings(req.futureIsin, req.entryDate);
         if (req.bondPrice == null || req.bondPrice <= 0) {
-            checkQuoteDate(warnings, bondIsin, instrumentQuoteDAO.findByMasterDataCode(bondIsin), req.entryDate);
+            checkQuoteDate(warnings, bondIsin, marketDataService.findQuote(bondIsin), req.entryDate);
         }
         if (req.futurePrice == null || req.futurePrice <= 0) {
             checkQuoteDate(warnings, fut1.getCode(), futureQuoteEntity(fut1), req.entryDate);
@@ -696,9 +692,9 @@ public class BondForwardCalculator {
     }
 
     private InstrumentQuote futureQuoteEntity(BondFutureMasterData bfmd) {
-        InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getCode());
+        InstrumentQuote quote = marketDataService.findQuote(bfmd.getCode());
         if (quote == null && bfmd.getIsin() != null) {
-            quote = instrumentQuoteDAO.findByMasterDataCode(bfmd.getIsin());
+            quote = marketDataService.findQuote(bfmd.getIsin());
         }
         return quote;
     }
@@ -712,7 +708,7 @@ public class BondForwardCalculator {
         List<String> warnings = new ArrayList<>();
         BondFutureMasterData bfmd = bondFutureMasterDataDAO.getByCodeOrIsin(futureIsin);
         for (DeliverableBonds d : bfmd.getDeliverables()) {
-            checkQuoteDate(warnings, d.getIsin(), instrumentQuoteDAO.findByMasterDataCode(d.getIsin()), referenceDate);
+            checkQuoteDate(warnings, d.getIsin(), marketDataService.findQuote(d.getIsin()), referenceDate);
         }
         return warnings;
     }
@@ -757,7 +753,7 @@ public class BondForwardCalculator {
         if (price != null && price > 0) {
             return price;
         }
-        InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(smd.getIsin());
+        InstrumentQuote quote = marketDataService.findQuote(smd.getIsin());
         if (quote == null) {
             throw new IllegalArgumentException("Price missing for " + smd.getIsin());
         }
@@ -809,7 +805,7 @@ public class BondForwardCalculator {
                 skipped.add(isin + " (anagrafica o flussi mancanti)");
                 continue;
             }
-            InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(isin);
+            InstrumentQuote quote = marketDataService.findQuote(isin);
             if (quote == null) {
                 skipped.add(isin + " (prezzo mancante)");
                 continue;

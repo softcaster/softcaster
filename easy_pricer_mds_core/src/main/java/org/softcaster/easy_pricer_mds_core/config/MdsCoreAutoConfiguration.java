@@ -8,7 +8,6 @@ import org.softcaster.core.data.AcDcBcyLinkDAO;
 import org.softcaster.core.data.BondFutureMasterDataDAO;
 import org.softcaster.core.data.FutureOptionMasterDataDAO;
 import org.softcaster.core.data.FxFutureMasterDataDAO;
-import org.softcaster.core.data.InstrumentQuoteDAO;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.core.data.SpotOptionMasterDataDAO;
 import org.softcaster.core.data.VolatilitySurfaceDAO;
@@ -55,14 +54,12 @@ public class MdsCoreAutoConfiguration {
     @ConditionalOnMissingBean
     public BondForwardCalculator bondForwardCalculator(BondFutureMasterDataDAO bondFutureMasterDataDAO,
             SecurityMasterDataDAO smdDAO,
-            InstrumentQuoteDAO instrumentQuoteDAO,
             MarketDataService marketDataService,
             XRBForwardPricer bondForwardPricer,
             CashFlowInstrumentCalculator cashFlowInstrumentCalculator,
             VolatilityProvider volatilityProvider) {
         return new BondForwardCalculator(bondFutureMasterDataDAO,
                 smdDAO,
-                instrumentQuoteDAO,
                 marketDataService,
                 bondForwardPricer,
                 cashFlowInstrumentCalculator,

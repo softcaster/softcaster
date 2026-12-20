@@ -5,6 +5,7 @@
 package org.softcaster.core.data;
 
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SpreadCurveEntityDAO {
 
     protected final SpreadCurveEntityRepository repository;
+    private final Sort sortByCode = Sort.by(Sort.Direction.ASC, "code");
 
     protected SpreadCurveEntityDAO(SpreadCurveEntityRepository repository) {
         this.repository = repository;
@@ -39,5 +41,10 @@ public class SpreadCurveEntityDAO {
     @Transactional(readOnly = true)
     public SpreadCurveEntity findByCode(String code) {
         return repository.findByCode(code);
+    }
+    
+    @Transactional(readOnly = true)
+    public List<SpreadCurveEntity> findAll() {
+        return repository.findAll(sortByCode);
     }
 }

@@ -61,6 +61,9 @@ public class BondFutureEvaluator extends AbstractEvaluator implements IPositionE
             Calendar calendar = new Calendar(currencies);
             LocalDate valuationDate = calendar.getNextBusinessDate(mtmHelper.getOfficialDate(), masterData.getBusinessDays());
             double mktPrice = mtmHelper.getSpotPrice(masterData.getIdMasterData(), RequestType.BID);
+            if (mktPrice <= 0.) {
+                throw new MtmException("Missing quote for " + masterData.getCode());
+            }
             currentValuation.setTheoreticalPrice(mktPrice);
             currentValuation.setMarketPrice(mktPrice);
             currentValuation.setYtm(0.);

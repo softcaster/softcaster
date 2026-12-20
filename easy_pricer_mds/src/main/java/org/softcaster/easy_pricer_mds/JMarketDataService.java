@@ -18,17 +18,20 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import org.softcaster.commons.ui.model.FndtNode;
 import org.softcaster.commons.ui.view.FndtAbstactPanel;
 import org.softcaster.commons.utils.LoggerMgr;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_OFFICIAL_PRICE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOLATILITY;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.CURR_PAIR;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.FX_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.FX_OPTION;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.ISSUER_CURVE_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.SC_UPDATE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.YC_DEFINE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.YC_UPDATE;
 import org.softcaster.easy_pricer_mds.ui.model.TreeModel;
 import org.softcaster.easy_pricer_mds.ui.MDSTreeCellRenderer;
+import org.softcaster.easy_pricer_mds.view.AcDcBcyLinkPanel;
 import org.softcaster.easy_pricer_mds.view.BondFutPanel;
 import org.softcaster.easy_pricer_mds.view.BondPanel;
 import org.softcaster.easy_pricer_mds.view.CmdFutPanel;
@@ -38,7 +41,9 @@ import org.softcaster.easy_pricer_mds.view.FltBondPanel;
 import org.softcaster.easy_pricer_mds.view.FxFutPanel;
 import org.softcaster.easy_pricer_mds.view.FxOptPanel;
 import org.softcaster.easy_pricer_mds.view.HomePanel;
+import org.softcaster.easy_pricer_mds.view.IssuerLinkPanel;
 import org.softcaster.easy_pricer_mds.view.MmFutPanel;
+import org.softcaster.easy_pricer_mds.view.OfficialPricePanel;
 import org.softcaster.easy_pricer_mds.view.SpreadedCurvePanel;
 import org.softcaster.easy_pricer_mds.view.VolatilityImportPanel;
 import org.softcaster.easy_pricer_mds.view.YieldCurveDefPanel;
@@ -191,6 +196,18 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case BATCH_VOL_IMPORT -> {
                                 cl.show(mainPanel, AppCard.BATCH_VOL_IMPORT_CARD.name());
                                 currentCard = AppCard.BATCH_VOL_IMPORT_CARD;
+                            }
+                            case BATCH_OFFICIAL_PRICE -> {
+                                cl.show(mainPanel, AppCard.BATCH_OFFICIAL_PRICE_CARD.name());
+                                currentCard = AppCard.BATCH_OFFICIAL_PRICE_CARD;
+                            }
+                            case ISSUER_CURVE_LINK -> {
+                                cl.show(mainPanel, AppCard.ISSUER_CURVE_LINK_CARD.name());
+                                currentCard = AppCard.ISSUER_CURVE_LINK_CARD;
+                            }
+                            case AC_DC_BCY_LINK -> {
+                                cl.show(mainPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
+                                currentCard = AppCard.AC_DC_BCY_LINK_CARD;
                             }
                             default -> {
                                 cl.show(mainPanel, AppCard.DEFAULT_CARD.name());
@@ -454,6 +471,8 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.BATCH_VOLATILITY_CARD, volatilityPanel);
         JPanel volatilityImportPanel = new VolatilityImportPanel(mDSFacade);
         cardMap.put(AppCard.BATCH_VOL_IMPORT_CARD, volatilityImportPanel);
+        JPanel officialPricePanel = new OfficialPricePanel(mDSFacade);
+        cardMap.put(AppCard.BATCH_OFFICIAL_PRICE_CARD, officialPricePanel);
         // indici azionari: livello dell'indice (CNBC), future e opzioni (Eurex), stesso pannello parametrico
         JPanel indexPanel = new InstrumentQuotePanel(mDSFacade, "Equity Index Quotes", "IDX",
                 org.softcaster.market_data.core.enums.Market.INDEXES);
@@ -472,6 +491,10 @@ public class JMarketDataService extends javax.swing.JFrame {
         JPanel bondFutOptPanel = new InstrumentQuotePanel(mDSFacade, "Bond Future Option Quotes", "BFO",
                 org.softcaster.market_data.core.enums.Market.OPTIONS);
         cardMap.put(AppCard.BOND_FUTURE_OPTION_CARD, bondFutOptPanel);
+        JPanel issuerLinkPanel = new IssuerLinkPanel(mDSFacade);
+        cardMap.put(AppCard.ISSUER_CURVE_LINK_CARD, issuerLinkPanel);
+        JPanel acDcBcyLinkPanel = new AcDcBcyLinkPanel(mDSFacade);
+        cardMap.put(AppCard.AC_DC_BCY_LINK_CARD, acDcBcyLinkPanel);
 
         // 2. Aggiunge al mainPanel assegnando un nome (la "Chiave" della Card)
         mainPanel.add(defaultPanel, AppCard.DEFAULT_CARD.name());
@@ -489,11 +512,14 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(zspreadPanel, AppCard.BATCH_ZSPREAD_CARD.name());
         mainPanel.add(volatilityPanel, AppCard.BATCH_VOLATILITY_CARD.name());
         mainPanel.add(volatilityImportPanel, AppCard.BATCH_VOL_IMPORT_CARD.name());
+        mainPanel.add(officialPricePanel, AppCard.BATCH_OFFICIAL_PRICE_CARD.name());
         mainPanel.add(indexPanel, AppCard.INDEX_CARD.name());
         mainPanel.add(indexFutPanel, AppCard.INDEX_FUTURE_CARD.name());
         mainPanel.add(indexOptPanel, AppCard.INDEX_OPTION_CARD.name());
         mainPanel.add(coveredWarrantPanel, AppCard.COVERED_WARRANT_CARD.name());
         mainPanel.add(bondFutOptPanel, AppCard.BOND_FUTURE_OPTION_CARD.name());
+        mainPanel.add(issuerLinkPanel, AppCard.ISSUER_CURVE_LINK_CARD.name());
+        mainPanel.add(acDcBcyLinkPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
 
         // 3. Mostra la card iniziale
         CardLayout cl = (CardLayout) mainPanel.getLayout();

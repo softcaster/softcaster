@@ -4,7 +4,7 @@
  */
 package org.softcaster.engine.enums;
 
-public enum CurveRole implements IdentifiableEnum {
+    public enum CurveRole implements IdentifiableEnum {
 
     /**
      * Discounting curve: converts future cash flows into present values.

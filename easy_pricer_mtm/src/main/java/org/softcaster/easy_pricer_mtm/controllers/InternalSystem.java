@@ -45,15 +45,16 @@ public class InternalSystem {
 
     /**
      * Inizio della chiusura di giornata (EodBatchRunner, a ogni lancio): data
-     * ufficiale, prezzi e curve di chiusura in memoria, una volta sola; il MtM
-     * di chiusura li usa senza ricaricarli. 500 con il motivo se una curva non
-     * si costruisce.
+     * ufficiale, prezzi ufficiali del giorno (instrument_quote_hist) e curve di
+     * chiusura in memoria, una volta sola; il MtM di chiusura li usa senza
+     * ricaricarli. 500 con il motivo se una curva non si costruisce. Il prossimo
+     * giro di polling torna agli ultimi prezzi (instrument_quote).
      */
     @PostMapping(value = "/internal/system/market_data")
     public ResponseEntity<String> marketData() {
         try {
             marketDataService.refreshOfficialDate();
-            marketDataService.loadSpotPrice();
+            marketDataService.loadOfficialPrices(marketDataService.getOfficialDate());
             marketDataService.reloadCurves();
             log.info("Market data loaded");
             return new ResponseEntity<>("Market data loaded", HttpStatus.OK);

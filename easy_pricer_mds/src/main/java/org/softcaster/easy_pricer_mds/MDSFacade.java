@@ -17,6 +17,7 @@ import org.softcaster.core.data.FltSecurityMasterDataDAO;
 import org.softcaster.core.data.ForexMasterDataDAO;
 import org.softcaster.core.data.FxFutureMasterDataDAO;
 import org.softcaster.core.data.InstrumentQuoteDAO;
+import org.softcaster.core.data.InstrumentQuoteHistDAO;
 import org.softcaster.core.data.IssuerDAO;
 import org.softcaster.core.data.MmFutureMasterDataDAO;
 import org.softcaster.core.data.FutureOptionMasterDataDAO;
@@ -50,6 +51,9 @@ public class MDSFacade {
 
     @Autowired
     private InstrumentQuoteDAO instrumentQuoteDAO;
+
+    @Autowired
+    private InstrumentQuoteHistDAO instrumentQuoteHistDAO;
 
     @Autowired
     private SecurityMasterDataDAO securityMasterDataDAO;
@@ -112,6 +116,10 @@ public class MDSFacade {
     private org.softcaster.core.data.SpotOptionMasterDataDAO spotOptionMasterDataDAO;
     @Autowired
     private org.softcaster.core.data.MasterDataDAO masterDataDAO;
+    @Autowired
+    private org.softcaster.core.data.IssuerCurveLinkDAO issuerCurveLinkDAO;
+    @Autowired
+    private org.softcaster.core.data.AcDcBcyLinkDAO acDcBcyLinkDAO;
 
     // batch delle volatilita' (conf/params.xml): cartella dei file CSV e superfici da caricare
     public static final String CME_VOL_DIRECTORY = "CME_VOL_DIRECTORY";
@@ -216,6 +224,10 @@ public class MDSFacade {
      */
     public InstrumentQuoteDAO getInstrumentQuoteDAO() {
         return instrumentQuoteDAO;
+    }
+
+    public InstrumentQuoteHistDAO getInstrumentQuoteHistDAO() {
+        return instrumentQuoteHistDAO;
     }
 
     /**
@@ -341,6 +353,7 @@ public class MDSFacade {
     /**
      * Cartella dei file CSV delle volatilita' (CME_VOL_DIRECTORY in
      * conf/params.xml), vuota se l'import non e' configurato.
+     * @return 
      */
     public String getCmeDirectory() {
         return org.softcaster.commons.xml.ParamsMgr.getInstance().getParamValue(CME_VOL_DIRECTORY);
@@ -350,8 +363,24 @@ public class MDSFacade {
      * Superfici da caricare (CME_VOL_SURFACES in conf/params.xml): elenco
      * separato da virgole di superficie:opzione:future[:strikeScale], es.
      * EURUSD-VOL:EUU:6E.
+     * @return 
      */
     public String getCmeSurfaces() {
         return org.softcaster.commons.xml.ParamsMgr.getInstance().getParamValue(CME_VOL_SURFACES);
     }
+
+    /**
+     * @return the issuerCurveLinkDAO
+     */
+    public org.softcaster.core.data.IssuerCurveLinkDAO getIssuerCurveLinkDAO() {
+        return issuerCurveLinkDAO;
+    }
+
+    /**
+     * @return the acDcBcyLinkDAO
+     */
+    public org.softcaster.core.data.AcDcBcyLinkDAO getAcDcBcyLinkDAO() {
+        return acDcBcyLinkDAO;
+    }
+    
 }

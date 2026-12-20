@@ -22,6 +22,9 @@ public class MasterDataDAO extends AbstractMasterDataDAO<MasterData, MasterDataR
      * Da usare al posto di findAll() + instanceof: in findAll() un'anagrafica
      * referenziata da un'altra puo' arrivare come proxy di MasterData, che non
      * supera instanceof e fuori sessione non si puo' sempre "sproxare".
+     * @param <T>
+     * @param type
+     * @return 
      */
     @Transactional(readOnly = true)
     public <T extends MasterData> List<T> findAllOfType(Class<T> type) {

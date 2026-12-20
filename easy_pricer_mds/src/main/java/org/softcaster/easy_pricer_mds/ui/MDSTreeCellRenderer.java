@@ -11,6 +11,10 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import org.softcaster.commons.ui.model.FndtNode;
 import org.softcaster.easy_pricer_mds.AppTreeItem;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_OFFICIAL_PRICE;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOLATILITY;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOL_IMPORT;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_ZSPREAD;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.CMD_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.COVERED_WARRANT;
@@ -32,6 +36,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
     ImageIcon futureIcon = new ImageIcon(getClass().getResource("/images/angular/loyalty_16dp.png"));
     ImageIcon batchIcon = new ImageIcon(getClass().getResource("/images/angular/calendar_today_16dp.png"));
     ImageIcon optionIcon = new ImageIcon(getClass().getResource("/images/angular/subheader_16dp.png"));
+    ImageIcon linkIcon = new ImageIcon(getClass().getResource("/images/angular/work_16dp.png"));
 
     @Override
     public Component getTreeCellRendererComponent(JTree tree, Object value,
@@ -58,8 +63,10 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(futureIcon);
                     case INDEX_OPTION, FX_OPTION, COVERED_WARRANT, BOND_FUTURE_OPTION ->
                         setIcon(optionIcon);
-                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT ->
+                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT, BATCH_OFFICIAL_PRICE ->
                         setIcon(batchIcon);
+                    case ISSUER_CURVE_LINK, AC_DC_BCY_LINK ->
+                        setIcon(linkIcon);
                     default -> {
                         setIcon(getDefaultLeafIcon()); // Torna al "pallino" o icona di default
                     }

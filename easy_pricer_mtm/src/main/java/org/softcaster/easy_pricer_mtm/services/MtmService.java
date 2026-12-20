@@ -17,6 +17,7 @@ import org.softcaster.easy_pricer_mtm.context.ValuationContext;
 import org.softcaster.easy_pricer_mtm.exceptions.MtmException;
 import org.softcaster.easy_pricer_mtm.evaluators.EvaluatorDispatcher;
 import org.softcaster.easy_pricer_mtm.evaluators.IPositionEvaluator;
+import org.softcaster.engine.enums.RequestType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -55,10 +56,18 @@ public class MtmService {
                 && !masterData.getMaturityDate().toLocalDate().isAfter(officialDate);
         // accumulator chiuso dopo il knock-out: i fixing successivi non si rilevano piu'
         boolean knockedOut = masterData instanceof org.softcaster.core.data.AccumulatorMasterData amd && amd.isKnockedOut();
-        if ((ended || knockedOut) && org.softcaster.easy_pricer_mds_core.PnlCalc.isFlat(buyQty, sellQty)) {
+        boolean flat = org.softcaster.easy_pricer_mds_core.PnlCalc.isFlat(buyQty, sellQty);
+        if ((ended || knockedOut) && flat) {
             position.setUnrealizedPnl(0.);
             positionDetailDAO.saveOrUpdate(position);
             log.info("Mtm instrument {}: matured, position closed, not valued", masterData.getCode());
+            return;
+        }
+        // posizione chiusa senza prezzo: niente da valutare, e non deve fermare la chiusura
+        if (flat && mtmHelper.getSpotPrice(masterDataId, RequestType.BID) <= 0.) {
+            position.setUnrealizedPnl(0.);
+            positionDetailDAO.saveOrUpdate(position);
+            log.info("Mtm instrument {}: no price, position closed, not valued", masterData.getCode());
             return;
         }
 

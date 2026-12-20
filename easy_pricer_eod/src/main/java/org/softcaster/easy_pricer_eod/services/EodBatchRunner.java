@@ -13,6 +13,7 @@ import org.softcaster.core.data.EodRun;
 import org.softcaster.core.data.EodStepRun;
 import org.softcaster.core.data.EodStepRunDAO;
 import org.softcaster.core.data.FinancialTxnDAO;
+import org.softcaster.core.data.InstrumentQuoteHistDAO;
 import org.softcaster.core.data.account.AccountingEventDAO;
 import org.softcaster.core.data.account.JournalEntryLinesDAO;
 import org.softcaster.core.dto.EodTaskResult;
@@ -59,6 +60,8 @@ public class EodBatchRunner {
     private AccountingEventDAO accountingEventDAO;
     @Autowired
     private JournalEntryLinesDAO journalEntryLinesDAO;
+    @Autowired
+    private InstrumentQuoteHistDAO instrumentQuoteHistDAO;
     @Autowired
     private MicroserviceDispatcher dispatcher;
     @Autowired
@@ -110,6 +113,11 @@ public class EodBatchRunner {
         try {
             run = store.beginRun();
             info("End of day for " + run.getBusinessDate() + " started, next business date " + run.getNextBusinessDate());
+            // senza i prezzi ufficiali la chiusura non parte: calendario aperto, data invariata
+            String missingPrices = missingOfficialPrices(run.getBusinessDate());
+            if (missingPrices != null) {
+                throw new IllegalStateException(missingPrices);
+            }
             startMissingServices();
             // Processor e contabilita' devono lavorare; il MtM di polling si ferma:
             // il MtM della chiusura lo lancia lo step MTM
@@ -195,7 +203,7 @@ public class EodBatchRunner {
                 case SETTLEMENT -> callTask(step, date, ServiceType.LSRV, "/internal/system/settlement");
                 case ACCRUAL -> callTask(step, date, ServiceType.LSRV, "/internal/system/accrual");
                 case FX_ROLLING -> taskWithTrades(step, date, "/internal/system/fx_rolling");
-                case MTM -> callTask(step, date, ServiceType.MSRV, "/internal/mtm/eod");
+                case MTM -> endOfDayMtm(date);
                 case WAIT_SETTLEMENT_POSTED, WAIT_EOD_POSTED -> waitForAccounting(step, date);
                 case CONTROLS -> controls(date);
                 default -> throw new IllegalStateException("Unexpected step " + step);
@@ -239,6 +247,33 @@ public class EodBatchRunner {
                     open + " trades not processed after " + waitTimeoutSeconds + " seconds");
         }
         return result;
+    }
+
+    /**
+     * Anche i deal entrati all'ultimo, in posizione solo dopo OPEN_CLOSING,
+     * devono avere il prezzo ufficiale.
+     */
+    private EodTaskResult endOfDayMtm(LocalDate date) {
+        String missingPrices = missingOfficialPrices(date);
+        if (missingPrices != null) {
+            return EodTaskResult.failed(EodStep.MTM, date, missingPrices);
+        }
+        return callTask(EodStep.MTM, date, ServiceType.MSRV, "/internal/mtm/eod");
+    }
+
+    /**
+     * Strumenti in posizione (e loro sottostanti, consegnabili, cambi) senza
+     * prezzo ufficiale del giorno.
+     *
+     * @return il messaggio per l'operatore, null se non manca niente
+     */
+    private String missingOfficialPrices(LocalDate date) {
+        List<String> missing = instrumentQuoteHistDAO.findMissing(date);
+        if (missing.isEmpty()) {
+            return null;
+        }
+        return missing.size() + " official prices of " + date + " missing: " + String.join(", ", missing)
+                + ". Update the quotes and save them as official in MDS (Batches, Official Prices), then start again";
     }
 
     /**
@@ -375,7 +410,7 @@ public class EodBatchRunner {
                 throw new IllegalStateException("Market data not loaded by " + type.getCode() + ": " + e.getLocalizedMessage(), e);
             }
         }
-        info("Market data loaded: official date, closing prices and curves");
+        info("Market data loaded: official date, official prices and curves");
     }
 
     private RestClient client() {

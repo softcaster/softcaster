@@ -10,6 +10,7 @@ import org.softcaster.core.data.PositionDetail;
 import org.softcaster.easy_pricer_mds_core.Calendar;
 import org.softcaster.easy_pricer_mds_core.IMtmDataHelper;
 import org.softcaster.easy_pricer_mtm.context.ValuationContext;
+import org.softcaster.easy_pricer_mtm.exceptions.MtmException;
 import org.softcaster.engine.enums.RequestType;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +38,9 @@ public class FxSpotEvaluator extends AbstractEvaluator implements IPositionEvalu
                 masterData.setInstrumentValuation(currentValuation); // Aggiorna il lato inverso
             }
             double px = mtmHelper.getSpotPrice(masterData.getCode(), RequestType.BID); // uniforme e documentato
+            if (px <= 0.) {
+                throw new MtmException("Missing quote for " + masterData.getCode());
+            }
             currentValuation.setTheoreticalPrice(px);
             currentValuation.setMarketPrice(px);
             currentValuation.setYtm(0.);

@@ -1667,10 +1667,13 @@ CREATE TABLE public.instrument_quote_hist (
     id_instrument_quote_hist integer NOT NULL,
     instrument_quote integer NOT NULL,
     master_data integer NOT NULL,
-    code character varying(25) NOT NULL,
+    code character varying(255) NOT NULL,
     bid numeric(28,10) NOT NULL,
     ask numeric(28,10) NOT NULL,
-    update_date date NOT NULL
+    price_date date NOT NULL,
+    provider character varying(50),
+    price_time time without time zone,
+    saved_at timestamp without time zone DEFAULT now() NOT NULL
 );
 
 
@@ -4996,7 +4999,14 @@ CREATE UNIQUE INDEX idx_instrument_quote_code ON public.instrument_quote USING b
 -- Name: idx_instrument_quote_hist_iqud; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX idx_instrument_quote_hist_iqud ON public.instrument_quote_hist USING btree (instrument_quote, update_date);
+CREATE UNIQUE INDEX idx_instrument_quote_hist_iqud ON public.instrument_quote_hist USING btree (instrument_quote, price_date);
+
+
+--
+-- Name: idx_instrument_quote_hist_price_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_instrument_quote_hist_price_date ON public.instrument_quote_hist USING btree (price_date);
 
 
 --

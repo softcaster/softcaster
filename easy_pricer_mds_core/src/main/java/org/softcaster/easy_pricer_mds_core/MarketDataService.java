@@ -16,6 +16,8 @@ import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.core.data.Currency;
 import org.softcaster.core.data.InstrumentQuote;
 import org.softcaster.core.data.InstrumentQuoteDAO;
+import org.softcaster.core.data.InstrumentQuoteHist;
+import org.softcaster.core.data.InstrumentQuoteHistDAO;
 import org.softcaster.core.data.SystemBusinessCalendar;
 import org.softcaster.core.data.SystemBusinessCalendarDAO;
 import org.softcaster.engine.curve.CurveBootstrapper;
@@ -41,7 +43,19 @@ public class MarketDataService {
     @Autowired
     SystemBusinessCalendarDAO systemBusinessCalendarDAO;
 
-    private final ConcurrentHashMap<String, SpotPrice> spotPrices = new ConcurrentHashMap<>();
+    @Autowired
+    InstrumentQuoteHistDAO instrumentQuoteHistDAO;
+
+    /**
+     * Prezzi in uso, sostituiti tutti insieme a ogni caricamento.
+     *
+     * @param officialDate giorno dei prezzi ufficiali, null con gli ultimi
+     * prezzi (instrument_quote)
+     */
+    private record PriceSet(LocalDate officialDate, Map<String, SpotPrice> prices, Map<String, InstrumentQuote> officialQuotes) {
+    }
+
+    private volatile PriceSet priceSet = new PriceSet(null, Map.of(), Map.of());
     // Curve di base senza spread, di tipo concreto
     // Una base compare in entrambe le mappe, con la stessa istanza.
     private final ConcurrentHashMap<String, YieldCurve> yieldCurves = new ConcurrentHashMap<>();
@@ -200,18 +214,15 @@ public class MarketDataService {
     }
     // --------------------------------------------------------------------------------------------
 
-    // Aggiorna l'ultimo prezzo di un asset (es. Forex)
-    private void updatePrice(String ticker, double bid, double ask, double middle) {
-        spotPrices.put(ticker, new SpotPrice(ticker, bid, ask, middle));
-    }
-
     // Recupera il prezzo per il Risk Engine
     private SpotPrice getSpot(String ticker) {
-        SpotPrice sp = spotPrices.get(ticker);
+        PriceSet current = priceSet;
+        SpotPrice sp = current.prices().get(ticker);
         if (sp != null) {
             return sp;
         } else {
-            throw new MarketDataNotFoundException("Ticker " + ticker + " not found");
+            throw new MarketDataNotFoundException("Ticker " + ticker + " not found"
+                    + (current.officialDate() == null ? "" : " in the official prices of " + current.officialDate()));
         }
     }
 
@@ -244,16 +255,59 @@ public class MarketDataService {
         return price;
     }
 
-    public void loadSpotPrice() {
-        // Leggo lista quotazioni
-        List<InstrumentQuote> iqList = instrumentQuoteDAO.findAll();
-        if (iqList.isEmpty()) {
-            return;
-        }
+    private static SpotPrice spotPrice(InstrumentQuote quote) {
+        return new SpotPrice(quote.getCode(), quote.getBid(), quote.getAsk(), (quote.getBid() + quote.getAsk()) / 2.);
+    }
 
-        for (InstrumentQuote quote : iqList) {
-            updatePrice(quote.getCode(), quote.getBid(), quote.getAsk(), (quote.getBid() + quote.getAsk()) / 2.);
+    /**
+     * Ultimi prezzi scaricati (instrument_quote), anche intraday.
+     */
+    public void loadSpotPrice() {
+        Map<String, SpotPrice> prices = new HashMap<>();
+        for (InstrumentQuote quote : instrumentQuoteDAO.findAll()) {
+            prices.put(quote.getCode(), spotPrice(quote));
         }
+        priceSet = new PriceSet(null, prices, Map.of());
+    }
+
+    /**
+     * Solo i prezzi ufficiali del giorno (instrument_quote_hist), per la
+     * chiusura di giornata: uno strumento senza prezzo ufficiale risulta senza
+     * prezzo. Valgono fino al prossimo loadSpotPrice().
+     *
+     * @param date data ufficiale
+     */
+    public void loadOfficialPrices(LocalDate date) {
+        Map<String, SpotPrice> prices = new HashMap<>();
+        Map<String, InstrumentQuote> quotes = new HashMap<>();
+        for (InstrumentQuoteHist official : instrumentQuoteHistDAO.findByPriceDate(date)) {
+            InstrumentQuote quote = official.toQuote();
+            prices.put(quote.getCode(), spotPrice(quote));
+            quotes.put(quote.getCode(), quote);
+        }
+        priceSet = new PriceSet(date, prices, quotes);
+    }
+
+    /**
+     * Giorno dei prezzi ufficiali in uso, null se sono in uso gli ultimi prezzi.
+     */
+    public LocalDate getOfficialPricesDate() {
+        return priceSet.officialDate();
+    }
+
+    /**
+     * Quotazione di uno strumento coerente con i prezzi in uso: quella
+     * ufficiale dopo loadOfficialPrices, altrimenti l'ultima. Null se manca.
+     *
+     * @param masterDataCode codice dell'anagrafica
+     */
+    public InstrumentQuote findQuote(String masterDataCode) {
+        InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(masterDataCode);
+        PriceSet current = priceSet;
+        if (quote == null || current.officialDate() == null) {
+            return quote;
+        }
+        return current.officialQuotes().get(quote.getCode());
     }
 
     // Il risultato viene salvato nella cache chiamata "businessCalendar"

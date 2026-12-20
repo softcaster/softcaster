@@ -70,6 +70,9 @@ public class BondEvaluator extends AbstractEvaluator implements IPositionEvaluat
                         masterData.setInstrumentValuation(currentValuation); // Aggiorna il lato inverso
                     }
                     double mktPrice = mtmHelper.getSpotPrice(masterData.getCode(), RequestType.BID);
+                    if (mktPrice <= 0.) {
+                        throw new MtmException("Missing quote for " + smd.getCode());
+                    }
 
                     // ultimi giorni di vita: la data di regolamento (official + business days)
                     // e' gia' la scadenza, non restano flussi per rendimento e duration. Il
@@ -77,9 +80,6 @@ public class BondEvaluator extends AbstractEvaluator implements IPositionEvaluat
                     LocalDate settlementDate = new org.softcaster.easy_pricer_mds_core.Calendar(smd.getCurrencyList())
                             .getNextBusinessDate(mtmHelper.getOfficialDate(), smd.getBusinessDays() == null ? 0 : smd.getBusinessDays());
                     if (smd.getMaturityDate() != null && !settlementDate.isBefore(smd.getMaturityDate().toLocalDate())) {
-                        if (mktPrice <= 0.) {
-                            throw new MtmException("Missing quote for " + smd.getCode());
-                        }
                         currentValuation.setMarketPrice(mktPrice);
                         currentValuation.setTheoreticalPrice(mktPrice);
                         currentValuation.setYtm(0.);

@@ -78,4 +78,9 @@ public class AssetClass implements Serializable {
     public int hashCode() {
         return getIdAssetClass() == null ? 0 : idAssetClass.hashCode();
     }
+    
+    @Override
+    public String toString() {
+        return code;
+    }    
 }

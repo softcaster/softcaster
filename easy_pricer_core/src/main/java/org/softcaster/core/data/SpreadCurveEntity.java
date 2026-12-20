@@ -191,4 +191,9 @@ public class SpreadCurveEntity implements Serializable {
     public void setCalibrationProfile(CalibrationProfile calibrationProfile) {
         this.calibrationProfile = calibrationProfile;
     }
+
+    @Override
+    public String toString() {
+        return code;
+    }
 }

@@ -47,9 +47,7 @@ public class TreeModel {
         options.add(new DefaultMutableTreeNode(new FndtNode<>("Bond Future Options", AppTreeItem.BOND_FUTURE_OPTION)));
         options.add(new DefaultMutableTreeNode(new FndtNode<>("Covered Warrants", AppTreeItem.COVERED_WARRANT)));
         derivatives.add(options);
-
         instruments.add(derivatives);
-
         root.add(instruments);
 
         // YC
@@ -62,7 +60,6 @@ public class TreeModel {
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.SC_UPDATE)));
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.SC_DEFINE)));
         discountCurve.add(scurves);
-
         root.add(discountCurve);
 
         // Batches
@@ -70,8 +67,14 @@ public class TreeModel {
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("ZSpreads Update", AppTreeItem.BATCH_ZSPREAD)));
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("Vol. File Import", AppTreeItem.BATCH_VOL_IMPORT)));
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("Volatilities", AppTreeItem.BATCH_VOLATILITY)));
-
+        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Official Prices", AppTreeItem.BATCH_OFFICIAL_PRICE)));
         root.add(batches);
+
+        // Links
+        DefaultMutableTreeNode links = new DefaultMutableTreeNode("Links");
+        links.add(new DefaultMutableTreeNode(new FndtNode<>("Issuer Link", AppTreeItem.ISSUER_CURVE_LINK)));
+        links.add(new DefaultMutableTreeNode(new FndtNode<>("Asset Class Link", AppTreeItem.AC_DC_BCY_LINK)));
+        root.add(links);
 
         DefaultTreeModel model = new DefaultTreeModel(root);
         return model;
