@@ -18,6 +18,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import org.softcaster.commons.ui.model.FndtNode;
 import org.softcaster.commons.ui.view.FndtAbstactPanel;
 import org.softcaster.commons.utils.LoggerMgr;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.AC_DC_BCY_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_OFFICIAL_PRICE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOLATILITY;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND;
@@ -29,6 +30,7 @@ import static org.softcaster.easy_pricer_mds.AppTreeItem.ISSUER_CURVE_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.SC_UPDATE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.YC_DEFINE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.YC_UPDATE;
+import org.softcaster.easy_pricer_mds.dialog.TreasuryPriceConvDlg;
 import org.softcaster.easy_pricer_mds.ui.model.TreeModel;
 import org.softcaster.easy_pricer_mds.ui.MDSTreeCellRenderer;
 import org.softcaster.easy_pricer_mds.view.AcDcBcyLinkPanel;
@@ -208,6 +210,9 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case AC_DC_BCY_LINK -> {
                                 cl.show(mainPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
                                 currentCard = AppCard.AC_DC_BCY_LINK_CARD;
+                            }
+                            case TP_CONVERTER -> {
+                                showTPConverter();
                             }
                             default -> {
                                 cl.show(mainPanel, AppCard.DEFAULT_CARD.name());
@@ -566,4 +571,12 @@ public class JMarketDataService extends javax.swing.JFrame {
         }
     }
 
+    private void showTPConverter() {
+   
+        TreasuryPriceConvDlg dialog = new TreasuryPriceConvDlg(this, true);
+        dialog.setSize(415, 155);
+        // Centra la dialog rispetto al pannello
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
 }

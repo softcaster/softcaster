@@ -11,6 +11,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import org.softcaster.commons.ui.model.FndtNode;
 import org.softcaster.easy_pricer_mds.AppTreeItem;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.AC_DC_BCY_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_OFFICIAL_PRICE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOLATILITY;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOL_IMPORT;
@@ -23,6 +24,7 @@ import static org.softcaster.easy_pricer_mds.AppTreeItem.FX_OPTION;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.INDEX_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.INDEX_OPTION;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND_FUTURE_OPTION;
+import static org.softcaster.easy_pricer_mds.AppTreeItem.ISSUER_CURVE_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.MM_FUTURE;
 
 /**
@@ -37,6 +39,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
     ImageIcon batchIcon = new ImageIcon(getClass().getResource("/images/angular/calendar_today_16dp.png"));
     ImageIcon optionIcon = new ImageIcon(getClass().getResource("/images/angular/subheader_16dp.png"));
     ImageIcon linkIcon = new ImageIcon(getClass().getResource("/images/angular/work_16dp.png"));
+    ImageIcon utilIcon = new ImageIcon(getClass().getResource("/images/angular/near_me_16dp.png"));
 
     @Override
     public Component getTreeCellRendererComponent(JTree tree, Object value,
@@ -67,6 +70,8 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(batchIcon);
                     case ISSUER_CURVE_LINK, AC_DC_BCY_LINK ->
                         setIcon(linkIcon);
+                    case TP_CONVERTER ->
+                        setIcon(utilIcon);
                     default -> {
                         setIcon(getDefaultLeafIcon()); // Torna al "pallino" o icona di default
                     }

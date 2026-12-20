@@ -5,15 +5,19 @@
 package org.softcaster.market_data.services.CBonds;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.engine.curve.Offset;
 import org.softcaster.engine.enums.Compounding;
@@ -81,16 +85,33 @@ public class CBonds implements MarketDataManager {
             return List.of();
         }
         List<Node> rates = new ArrayList<>();
+        // tenor mancanti per motivo: si controllano tutti, per dire quanti sono
+        Map<String, List<String>> missing = new LinkedHashMap<>();
         for (Link link : links) {
             String url = UriComponentsBuilder.fromUriString(TEMPLATE)
                     .buildAndExpand(link.id(), referenceDate.toString())
                     .toUriString();
-            Node node = getNode(url, link, referenceDate);
-            if (node == null) {
-                LoggerMgr.logError("CBonds: " + curveId + " not loaded, missing " + link.symbol() + " at " + referenceDate);
+            try {
+                Node node = getNode(url, link, referenceDate, missing);
+                if (node != null) {
+                    rates.add(node);
+                }
+            } catch (Exception ex) {
+                // errore HTTP o di rete: inutile insistere con gli altri tenor
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                LoggerMgr.logError("CBonds: " + curveId + " not loaded at " + referenceDate + ", stopped at "
+                        + link.symbol() + ": " + (ex.getMessage() != null ? ex.getMessage() : ex.toString()));
                 return List.of();
             }
-            rates.add(node);
+        }
+        if (!missing.isEmpty()) {
+            LoggerMgr.logError("CBonds: " + curveId + " not loaded at " + referenceDate + ", "
+                    + (links.size() - rates.size()) + " of " + links.size() + " rates missing - "
+                    + missing.entrySet().stream().map(e -> e.getKey() + ": " + String.join(", ", e.getValue()))
+                            .collect(Collectors.joining("; ")));
+            return List.of();
         }
         return rates;
     }
@@ -178,45 +199,45 @@ public class CBonds implements MarketDataManager {
     }
 
     /**
-     * Valore di un tenor alla data: null se la risposta non e' 200, non ha
-     * valore o e' di un'altra data. Cbonds da' la percentuale (-0,04175 =
-     * -0,04175%): il nodo e' in decimale, come gli altri provider. ACT/360
-     * vale per CHF (SARON), EUR e USD; per GBP (SONIA) servira' ACT/365.
+     * Valore di un tenor alla data: null se non ha valore o e' di un'altra
+     * data, e allora il tenor si aggiunge a missing sotto il suo motivo; se la
+     * risposta non e' 200 o non e' leggibile, eccezione. Cbonds da' la
+     * percentuale (-0,04175 = -0,04175%): il nodo e' in decimale, come gli
+     * altri provider. ACT/360 vale per CHF (SARON), EUR e USD; per GBP (SONIA)
+     * servira' ACT/365.
      */
-    private Node getNode(String url, Link link, LocalDate referenceDate) {
+    private Node getNode(String url, Link link, LocalDate referenceDate, Map<String, List<String>> missing)
+            throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .GET()
                 .build();
 
-        try {
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                LoggerMgr.logError("CBonds " + link.symbol() + ": HTTP " + response.statusCode() + " from " + url);
-                return null;
-            }
-            CbondsIndexResponse cbondsIndexResponse = mapper.readValue(response.body(), CbondsIndexResponse.class);
-            Double value = cbondsIndexResponse.getCbondsIndexValueNumeric();
-            if (value == null || !Double.isFinite(value)) {
-                LoggerMgr.logError("CBonds " + link.symbol() + ": no value at " + referenceDate
-                        + (cbondsIndexResponse.isValueMasked() ? " (not published yet)" : ""));
-                return null;
-            }
-            LocalDate valueDate = valueDate(cbondsIndexResponse.getDatetime());
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new IOException("HTTP " + response.statusCode() + " from " + url);
+        }
+        CbondsIndexResponse cbondsIndexResponse = mapper.readValue(response.body(), CbondsIndexResponse.class);
+        Double value = cbondsIndexResponse.getCbondsIndexValueNumeric();
+        String reason = null;
+        LocalDate valueDate = null;
+        if (value == null || !Double.isFinite(value)) {
+            reason = cbondsIndexResponse.isValueMasked() ? "not published yet" : "no value";
+        } else {
+            valueDate = valueDate(cbondsIndexResponse.getDatetime());
             if (valueDate != null && !valueDate.equals(referenceDate)) {
-                LoggerMgr.logError("CBonds " + link.symbol() + ": value of " + valueDate + ", requested " + referenceDate);
-                return null;
+                reason = "value of " + valueDate;
             }
-            double rate = value / 100.;
-            Offset offset = getOffset(link.symbol());
-            Data data = new Data(rate, rate, valueDate != null ? valueDate : referenceDate, null);
-            return new Node(link.symbol(), offset, DaycountBasis.ACT_360, getCompounding(offset), getCurveNodeType(offset), data);
-
-        } catch (Exception ex) {
-            LoggerMgr.logError("CBonds " + link.symbol() + ": " + ex.getLocalizedMessage());
+        }
+        if (reason != null) {
+            missing.computeIfAbsent(reason, r -> new ArrayList<>()).add(link.symbol());
             return null;
         }
+        double rate = value / 100.;
+        Offset offset = getOffset(link.symbol());
+        Data data = new Data(rate, rate, valueDate != null ? valueDate : referenceDate, null);
+        return new Node(link.symbol(), offset, DaycountBasis.ACT_360, getCompounding(offset), getCurveNodeType(offset), data);
     }
 
     // formati del campo datetime: gg/mm/aaaa (27/11/2026 00:00:00, quello attuale) o aaaa-mm-gg

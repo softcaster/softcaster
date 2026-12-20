@@ -21,6 +21,7 @@ import org.softcaster.market_data.core.enums.Market;
  */
 public class DivvyClient {
 
+    private static final String SECUTITY_HISTORICAL_URL="https://api.divvydiary.com/symbols/IT0005611741/quotes?from=2026-12-17&currency=EUR";
     private static final String SECURITY_URL = "https://api.divvydiary.com/symbols/";
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();

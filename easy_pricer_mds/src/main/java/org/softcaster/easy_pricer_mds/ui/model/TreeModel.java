@@ -76,6 +76,11 @@ public class TreeModel {
         links.add(new DefaultMutableTreeNode(new FndtNode<>("Asset Class Link", AppTreeItem.AC_DC_BCY_LINK)));
         root.add(links);
 
+        // Utilities
+        DefaultMutableTreeNode utilities = new DefaultMutableTreeNode("Utilities");
+        utilities.add(new DefaultMutableTreeNode(new FndtNode<>("Treasury Price Converter", AppTreeItem.TP_CONVERTER)));
+        root.add(utilities);
+
         DefaultTreeModel model = new DefaultTreeModel(root);
         return model;
     }

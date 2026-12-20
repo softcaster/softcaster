@@ -43,7 +43,10 @@ public class EurirsScraper {
             = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     private static final Pattern TENOR_PATTERN
-            = Pattern.compile("(\\d+)\\s+(?:anno|anni|mesi)");
+            = Pattern.compile("(\\d+)\\s+(?:anno|anni)");
+
+    private static final Pattern MONTHS_PATTERN
+            = Pattern.compile("\\d+\\s+(?:mese|mesi)");
 
     private long extractTenor(String description) {
 
@@ -96,6 +99,11 @@ public class EurirsScraper {
 
             // Intestazione della riga
             String description = cells.get(0).text().trim();
+
+            // "18 mesi": la curva accetta solo swap ad anni interi
+            if (MONTHS_PATTERN.matcher(description).find()) {
+                continue;
+            }
 
             Map<LocalDate, BigDecimal> values
                     = new LinkedHashMap<>();
