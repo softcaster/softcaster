@@ -190,6 +190,15 @@ public class YieldCurveEntity implements Serializable {
         return providerCode != null && !providerCode.isBlank() ? providerCode : code;
     }
 
+    /**
+     * Giorno a cui si riferiscono i tassi del buffer, null se non e' noto o
+     * non e' lo stesso per tutti i nodi.
+     */
+    public java.time.LocalDate findPriceDate() {
+        List<java.time.LocalDate> dates = items.stream().map(YieldCurveItem::getPriceDate).distinct().toList();
+        return dates.size() == 1 ? dates.get(0) : null;
+    }
+
     public int[] getBucketYears() {
         final short years = (short) OffsetType.YEARS.getId();     
         final short months = (short) OffsetType.MONTHS.getId();

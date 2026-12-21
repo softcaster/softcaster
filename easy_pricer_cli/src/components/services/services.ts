@@ -8,7 +8,7 @@ import type {
 } from '../data/schema'
 import type {
     FinancialTxnDto, PositionProspectDto, AccountDetailsBalanceDto, YieldCurveDto, GenericMasterDataDto,
-    SecurityMasterDataDto
+    SecurityMasterDataDto, QuoteInUseDto
 } from '../services/dto';
 
 import type {
@@ -1364,6 +1364,15 @@ export const logicalDeleteFinancialTxn = async (id: number): Promise<FinancialTx
         return await apiRequest<FinancialTxn>('/financial_txn/d02/' + id, 'DELETE');
     } catch (error) {
         console.error('Failed to delete financial_txn:', error);
+        return null;
+    }
+};
+
+export const fetchQuoteInUse = async (code: string): Promise<QuoteInUseDto | null> => {
+    try {
+        return await apiRequest<QuoteInUseDto>('/instrument_quote/in_use/' + encodeURIComponent(code), 'GET');
+    } catch (error) {
+        console.error('Failed to fetch the quote in use:', error);
         return null;
     }
 };

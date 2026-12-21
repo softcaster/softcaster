@@ -3,6 +3,8 @@ import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
 import { Message } from 'primereact/message';
 import { InstrumentField, YCurveField } from './FormFields.tsx';
+import { QuoteInUseNote } from './QuoteInUse.tsx';
+import { useQuoteInUse } from './useQuoteInUse.ts';
 import { useEffect, useState } from 'react';
 import type { PricingRequest, PricingResponse, YieldCurveDto, GenericMasterDataDto } from '../services/dto.ts';
 import { fetchXRBMasterDataDto2 } from '../services/services';
@@ -48,6 +50,7 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
         onChange({ ...data, [field]: value });
     };
     const [masterData, setMasterData] = useState<GenericMasterDataDto>();
+    const quoteInUse = useQuoteInUse(data, onChange, false);
 
     // titoli a tasso fisso per la copertura
     const [bondList, setBondList] = useState<GenericMasterDataDto[]>([]);
@@ -93,6 +96,7 @@ export const BondFuturePForm = ({ masterDataList, yieldCurveList, data, results,
 
                 <div className="col-12 md:col-3">
                     <label className="block mb-2 font-bold text-sm">Reference price</label>
+                    <QuoteInUseNote quote={quoteInUse} />
                     {/* vuoto = quotazione in anagrafica, con il controllo della data del prezzo */}
                     <InputNumber
                         value={data.referencePrice ?? null}

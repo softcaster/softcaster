@@ -91,10 +91,10 @@ BEGIN
        OR instrument_quote IN (SELECT q.id_instrument_quote FROM instrument_quote q WHERE q.master_data IN (SELECT id_master_data FROM tmp_md));
     GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  calibration_profile_item: %', v_rows;
 
-    DELETE FROM instrument_quote_hist
+    DELETE FROM official_instrument_quote
     WHERE master_data IN (SELECT id_master_data FROM tmp_md)
        OR instrument_quote IN (SELECT q.id_instrument_quote FROM instrument_quote q WHERE q.master_data IN (SELECT id_master_data FROM tmp_md));
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  instrument_quote_hist: %', v_rows;
+    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  official_instrument_quote: %', v_rows;
 
     DELETE FROM instrument_quote WHERE master_data IN (SELECT id_master_data FROM tmp_md);
     GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  instrument_quote: %', v_rows;

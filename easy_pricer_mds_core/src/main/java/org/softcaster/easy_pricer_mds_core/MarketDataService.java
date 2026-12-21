@@ -4,6 +4,7 @@
  */
 package org.softcaster.easy_pricer_mds_core;
 
+import org.softcaster.easy_pricer_mds_core.curve.OfficialRatesMissingException;
 import org.softcaster.easy_pricer_mds_core.curve.YieldCurveBuilder;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,8 +17,8 @@ import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.core.data.Currency;
 import org.softcaster.core.data.InstrumentQuote;
 import org.softcaster.core.data.InstrumentQuoteDAO;
-import org.softcaster.core.data.InstrumentQuoteHist;
-import org.softcaster.core.data.InstrumentQuoteHistDAO;
+import org.softcaster.core.data.OfficialQuote;
+import org.softcaster.core.data.OfficialQuoteDAO;
 import org.softcaster.core.data.SystemBusinessCalendar;
 import org.softcaster.core.data.SystemBusinessCalendarDAO;
 import org.softcaster.engine.curve.CurveBootstrapper;
@@ -44,18 +45,31 @@ public class MarketDataService {
     SystemBusinessCalendarDAO systemBusinessCalendarDAO;
 
     @Autowired
-    InstrumentQuoteHistDAO instrumentQuoteHistDAO;
+    OfficialQuoteDAO officialQuoteDAO;
 
     /**
      * Prezzi in uso, sostituiti tutti insieme a ogni caricamento.
      *
-     * @param officialDate giorno dei prezzi ufficiali, null con gli ultimi
-     * prezzi (instrument_quote)
+     * @param officialDate giorno della chiusura, con i soli prezzi ufficiali;
+     * null intraday (prezzo ufficiale del giorno se c'e', altrimenti il buffer)
      */
     private record PriceSet(LocalDate officialDate, Map<String, SpotPrice> prices, Map<String, InstrumentQuote> officialQuotes) {
     }
 
     private volatile PriceSet priceSet = new PriceSet(null, Map.of(), Map.of());
+
+    // giorno delle curve ufficiali in uso per la chiusura, null intraday
+    private volatile LocalDate officialCurvesDate = null;
+
+    /**
+     * Tassi scaricati e non ancora salvati nel buffer.
+     *
+     * @param priceDate giorno dei tassi, null se il provider non lo indica
+     */
+    private record DownloadedRates(List<CurveNode> nodes, LocalDate priceDate) {
+    }
+
+    private final ConcurrentHashMap<String, DownloadedRates> downloadedRates = new ConcurrentHashMap<>();
     // Curve di base senza spread, di tipo concreto
     // Una base compare in entrambe le mappe, con la stessa istanza.
     private final ConcurrentHashMap<String, YieldCurve> yieldCurves = new ConcurrentHashMap<>();
@@ -77,7 +91,7 @@ public class MarketDataService {
     public YieldCurve getYieldCurve(String code) {
         YieldCurve c = yieldCurves.get(code);
         if (c == null) {
-            c = buildBase(code, getOfficialDate());
+            c = buildBase(code, getOfficialDate(), officialCurvesDate != null);
             yieldCurves.put(code, c);
         }
         return c;
@@ -117,18 +131,24 @@ public class MarketDataService {
         return updatedCurve != null;
     }
 
-    public void updateYieldCurve(String curveId, List<MarketQuote> newInput) {
+    /**
+     * Tassi appena scaricati: in uso subito, nel buffer con saveOrUpdateCurveRates.
+     *
+     * @param priceDate giorno dei tassi, null se il provider non lo indica
+     */
+    public void updateYieldCurve(String curveId, List<MarketQuote> newInput, LocalDate priceDate) {
         try {
             updateYieldCurveInCache(curveId, newInput);
+            downloadedRates.put(curveId, new DownloadedRates(new ArrayList<>(yieldCurves.get(curveId).getNodes()), priceDate));
         } catch (Exception ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());
         }
     }
 
     // Loads the base curve from the database and builds it. 
-    private YieldCurve buildBase(String code, LocalDate officialDate) {
+    private YieldCurve buildBase(String code, LocalDate officialDate, boolean officialOnly) {
 
-        DiscountCurve c = yieldCurveBuilder.buildDiscountCurve(code, officialDate);
+        DiscountCurve c = yieldCurveBuilder.buildDiscountCurve(code, officialDate, officialOnly);
         if (c != null && c instanceof YieldCurve yc) {
             return yc;
         } else {
@@ -141,7 +161,8 @@ public class MarketDataService {
         if (c != null) {
             return c;
         } else {
-            throw new MarketDataNotFoundException("Unknown Discount Curve: " + code);
+            throw new MarketDataNotFoundException("Unknown Discount Curve: " + code
+                    + (officialCurvesDate == null ? "" : " (or without official rates of " + officialCurvesDate + ")"));
         }
     }
 
@@ -151,21 +172,53 @@ public class MarketDataService {
     }
 
     /**
+     * Solo le curve ufficiali del giorno (official_yield_curve_item), per la
+     * chiusura di giornata: una curva senza tassi ufficiali, o con la base o la
+     * curva di supporto senza, non e' disponibile. Valgono fino al prossimo
+     * reloadCurves().
+     */
+    public void loadOfficialCurves() {
+        loadCurves(yieldCurveBuilder.getDiscountCurveNames(), true);
+        officialCurvesDate = getOfficialDate();
+    }
+
+    /**
+     * Giorno delle curve ufficiali in uso per la chiusura, null intraday.
+     */
+    public LocalDate getOfficialCurvesDate() {
+        return officialCurvesDate;
+    }
+
+    /**
+     * Da dove vengono i tassi di una curva oggi: "Official yyyy-MM-dd" o "Buffer".
+     */
+    public String describeCurveSource(String code) {
+        LocalDate date = getOfficialDate();
+        return yieldCurveBuilder.hasOfficialRates(code, date) ? "Official " + date : "Buffer";
+    }
+
+    /**
      * Rebuilds the given curves and publishes them together at the end, so a
      * failure leaves the previous curves untouched. Base curves are built once
      * and shared with the spreaded curves that depend on them (same instance
-     * used by the calibrator and by the pricers).
+     * used by the calibrator and by the pricers). Rates are the official ones
+     * of the official date when saved, otherwise the buffer.
      *
      * @param codes
      */
     public void reloadCurves(List<String> codes) {
+        loadCurves(codes, false);
+        officialCurvesDate = null;
+    }
+
+    private void loadCurves(List<String> codes, boolean officialOnly) {
         final LocalDate officialDate = getOfficialDate();
         final Map<String, YieldCurve> newBases = new HashMap<>();
         final Map<String, DiscountCurve> newDiscounts = new HashMap<>();
 
         // spread-free curve of a code: built at most once per reload, so every curve shares the same instance
         final Function<String, YieldCurve> resolver
-                = baseCode -> newBases.computeIfAbsent(baseCode, c -> buildBase(c, officialDate));
+                = baseCode -> newBases.computeIfAbsent(baseCode, c -> buildBase(c, officialDate, officialOnly));
 
         for (String code : codes) {
             try {
@@ -182,6 +235,9 @@ public class MarketDataService {
                     throw new MarketDataNotFoundException("Can't create Discount Curve: " + code);
                 }
                 newDiscounts.put(code, curve);
+            } catch (OfficialRatesMissingException e) {
+                // chiusura: le curve che servono le controlla prima EodBatchRunner
+                LoggerMgr.logError("Curve " + code + " not available: " + e.getMessage());
             } catch (MarketDataNotFoundException e) {
                 // already explicit: do not wrap twice
                 throw e;
@@ -197,16 +253,34 @@ public class MarketDataService {
         // publish only if every curve was built
         yieldCurves.putAll(newBases);
         discountCurves.putAll(newDiscounts);
+        if (officialOnly) {
+            // in chiusura non restano curve costruite dal buffer
+            yieldCurves.keySet().retainAll(newBases.keySet());
+            discountCurves.keySet().retainAll(newDiscounts.keySet());
+        }
     }
 
-    public void saveOrUpdateCurveRates(String curveId) {
-        YieldCurve yc = yieldCurves.get(curveId);
-
-        List<CurveNode> newInputs = new ArrayList<>(yc.getNodes());
-        yieldCurveBuilder.saveOrUpdateCurve(curveId, newInputs);
+    /**
+     * Salva nel buffer (yield_curve_item) i tassi scaricati con
+     * updateYieldCurve; una curva non scaricata resta com'e', con la sua data.
+     *
+     * @return false se non c'erano tassi scaricati da salvare
+     */
+    public boolean saveOrUpdateCurveRates(String curveId) {
+        DownloadedRates rates = downloadedRates.get(curveId);
+        if (rates == null) {
+            return false;
+        }
+        yieldCurveBuilder.saveOrUpdateCurve(curveId, rates.nodes(), rates.priceDate());
+        downloadedRates.remove(curveId, rates);
+        return true;
     }
 
+    /**
+     * Torna ai tassi salvati nel buffer: quelli scaricati e non salvati si perdono.
+     */
     public void loadCurveCurveRates(String curveId) {
+        downloadedRates.remove(curveId);
         List<MarketQuote> newInput = yieldCurveBuilder.getNewInput(curveId);
         if (newInput != null && !newInput.isEmpty()) {
             updateYieldCurveInCache(curveId, newInput);
@@ -260,18 +334,22 @@ public class MarketDataService {
     }
 
     /**
-     * Ultimi prezzi scaricati (instrument_quote), anche intraday.
+     * Prezzi intraday: quello ufficiale del giorno se e' stato salvato
+     * (official_instrument_quote), altrimenti l'ultimo scaricato (instrument_quote).
      */
     public void loadSpotPrice() {
         Map<String, SpotPrice> prices = new HashMap<>();
         for (InstrumentQuote quote : instrumentQuoteDAO.findAll()) {
             prices.put(quote.getCode(), spotPrice(quote));
         }
+        for (OfficialQuote official : officialQuoteDAO.findByOfficialDate(getOfficialDate())) {
+            prices.put(official.getCode(), spotPrice(official.toQuote()));
+        }
         priceSet = new PriceSet(null, prices, Map.of());
     }
 
     /**
-     * Solo i prezzi ufficiali del giorno (instrument_quote_hist), per la
+     * Solo i prezzi ufficiali del giorno (official_instrument_quote), per la
      * chiusura di giornata: uno strumento senza prezzo ufficiale risulta senza
      * prezzo. Valgono fino al prossimo loadSpotPrice().
      *
@@ -280,7 +358,7 @@ public class MarketDataService {
     public void loadOfficialPrices(LocalDate date) {
         Map<String, SpotPrice> prices = new HashMap<>();
         Map<String, InstrumentQuote> quotes = new HashMap<>();
-        for (InstrumentQuoteHist official : instrumentQuoteHistDAO.findByPriceDate(date)) {
+        for (OfficialQuote official : officialQuoteDAO.findByOfficialDate(date)) {
             InstrumentQuote quote = official.toQuote();
             prices.put(quote.getCode(), spotPrice(quote));
             quotes.put(quote.getCode(), quote);
@@ -289,7 +367,7 @@ public class MarketDataService {
     }
 
     /**
-     * Giorno dei prezzi ufficiali in uso, null se sono in uso gli ultimi prezzi.
+     * Giorno dei prezzi ufficiali in uso per la chiusura, null intraday.
      */
     public LocalDate getOfficialPricesDate() {
         return priceSet.officialDate();
@@ -297,17 +375,34 @@ public class MarketDataService {
 
     /**
      * Quotazione di uno strumento coerente con i prezzi in uso: quella
-     * ufficiale dopo loadOfficialPrices, altrimenti l'ultima. Null se manca.
+     * ufficiale del giorno se e' stata salvata, altrimenti l'ultima del buffer
+     * (mai dopo loadOfficialPrices). Null se manca.
      *
      * @param masterDataCode codice dell'anagrafica
      */
     public InstrumentQuote findQuote(String masterDataCode) {
         InstrumentQuote quote = instrumentQuoteDAO.findByMasterDataCode(masterDataCode);
         PriceSet current = priceSet;
-        if (quote == null || current.officialDate() == null) {
+        if (quote == null) {
+            return null;
+        }
+        if (current.officialDate() != null) {
+            return current.officialQuotes().get(quote.getCode());
+        }
+        OfficialQuote official = officialQuoteDAO.find(quote.getIdInstrumentQuote(), getOfficialDate());
+        if (official == null) {
             return quote;
         }
-        return current.officialQuotes().get(quote.getCode());
+        InstrumentQuote result = official.toQuote();
+        result.setMasterData(quote.getMasterData());
+        return result;
+    }
+
+    /**
+     * Il prezzo di findQuote e' quello ufficiale del giorno, non il buffer.
+     */
+    public boolean isOfficial(InstrumentQuote quote) {
+        return officialQuoteDAO.find(quote.getIdInstrumentQuote(), getOfficialDate()) != null;
     }
 
     // Il risultato viene salvato nella cache chiamata "businessCalendar"

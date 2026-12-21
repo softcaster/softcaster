@@ -17,34 +17,43 @@ import javax.swing.BorderFactory;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.table.DefaultTableModel;
 import org.softcaster.commons.ui.ZebraTable;
 import org.softcaster.commons.ui.model.FndtTableModel;
 import org.softcaster.commons.ui.view.FndtAbstactPanel;
 import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.core.data.InstrumentQuote;
-import org.softcaster.core.data.InstrumentQuoteHist;
-import org.softcaster.core.data.InstrumentQuoteHistDAO;
+import org.softcaster.core.data.OfficialQuote;
+import org.softcaster.core.data.OfficialQuoteDAO;
+import org.softcaster.core.data.OfficialYieldCurveItemDAO;
+import org.softcaster.core.data.OfficialYieldCurveItemDAO.CurveStatus;
 import org.softcaster.easy_pricer_mds.MDSFacade;
+import org.softcaster.easy_pricer_mds.bean.OfficialCurveBean;
 import org.softcaster.easy_pricer_mds.bean.OfficialPriceBean;
 
 /**
- * Prezzi ufficiali della data ufficiale: confronto con gli ultimi prezzi e
- * salvataggio (pulsante Save) in instrument_quote_hist, da cui li legge la
- * chiusura di giornata. Refresh rilegge la tabella.
+ * Prezzi e curve ufficiali della data ufficiale: confronto con il buffer
+ * (instrument_quote, yield_curve_item) e salvataggio (pulsante Save) in
+ * official_instrument_quote e official_yield_curve_item, usati dai calcoli intraday e
+ * dalla chiusura di giornata. I dati di un altro giorno o senza data entrano
+ * solo se l'utente li conferma. Refresh rilegge le tabelle.
  */
 public class OfficialPricePanel extends FndtAbstactPanel {
 
-    private static final String TITLE = "Official Prices";
+    private static final String TITLE = "Official Prices and Curves";
 
     private final MDSFacade mDSFacade;
     private final JLabel lblHeader = new JLabel(TITLE, SwingConstants.CENTER);
     private final JTable table = new ZebraTable();
+    private final JTable curveTable = new ZebraTable();
 
     public OfficialPricePanel(MDSFacade mDSFacade) {
         this.mDSFacade = mDSFacade;
@@ -54,14 +63,39 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         lblHeader.setFont(new Font("Segoe UI", Font.BOLD, 18));
         lblHeader.setForeground(new Color(50, 50, 50));
         add(lblHeader, BorderLayout.NORTH);
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), new JScrollPane(curveTable));
+        split.setResizeWeight(0.7);
+        split.setBorder(null);
+        add(split, BorderLayout.CENTER);
+        // stesso aspetto della tabella dei prezzi (initTable la riempirebbe due volte)
+        curveTable.setFillsViewportHeight(true);
+        curveTable.setRowHeight(30);
+        curveTable.setShowGrid(false);
+        curveTable.setIntercellSpacing(new Dimension(0, 0));
+        curveTable.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
         postInitComponents(table);
     }
 
     /**
-     * Quello che mostra la tabella, letto fuori dal thread grafico.
+     * Quello che mostrano le tabelle, letto fuori dal thread grafico.
      */
-    private record Content(LocalDate date, List<OfficialPriceBean> rows, int missing) {
+    private record Content(LocalDate date, List<OfficialPriceBean> rows, List<OfficialCurveBean> curves, int missing) {
+    }
+
+    /**
+     * Prezzi e curve di un altro giorno o senza data: li conferma l'utente.
+     */
+    private record ToConfirm(LocalDate date, List<InstrumentQuote> quotes, List<CurveStatus> curves) {
+
+        boolean isEmpty() {
+            return quotes.isEmpty() && curves.isEmpty();
+        }
+    }
+
+    /**
+     * Scelta dell'utente: id da salvare con la data ufficiale.
+     */
+    private record Confirmed(Set<Integer> quotes, Set<Integer> curves) {
     }
 
     @Override
@@ -75,6 +109,12 @@ public class OfficialPricePanel extends FndtAbstactPanel {
             }
         };
         table.setModel(model);
+        curveTable.setModel(new FndtTableModel<>(new OfficialCurveBean(null, null)) {
+            @Override
+            public Class<?> getColumnClass(int columnIndex) {
+                return columnIndex == 3 ? Integer.class : String.class;
+            }
+        });
         show(readContent());
     }
 
@@ -82,9 +122,9 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         // la data puo' essere cambiata dopo l'avvio (chiusura di giornata, modifica a mano)
         mDSFacade.getMarketDataService().refreshOfficialDate();
         LocalDate date = mDSFacade.getMarketDataService().getOfficialDate();
-        InstrumentQuoteHistDAO dao = mDSFacade.getInstrumentQuoteHistDAO();
-        Map<String, InstrumentQuoteHist> official = new HashMap<>();
-        for (InstrumentQuoteHist h : dao.findByPriceDate(date)) {
+        OfficialQuoteDAO dao = mDSFacade.getOfficialQuoteDAO();
+        Map<String, OfficialQuote> official = new HashMap<>();
+        for (OfficialQuote h : dao.findByOfficialDate(date)) {
             official.put(h.getCode(), h);
         }
         Set<String> needed = new HashSet<>(dao.findCodesNeeded(date));
@@ -96,7 +136,7 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         for (InstrumentQuote quote : mDSFacade.getInstrumentQuoteDAO().findAll()) {
             String code = quote.getCode();
             quoted.add(code);
-            InstrumentQuoteHist h = official.get(code);
+            OfficialQuote h = official.get(code);
             (missing.contains(code) ? first : others).add(new OfficialPriceBean(code, quote,
                     h == null ? null : h.getBid(), needed.contains(code), status(quote, h, date)));
         }
@@ -107,11 +147,22 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         }
         // in testa quello che blocca la chiusura
         first.addAll(others);
-        return new Content(date, first, missing.size());
+
+        List<OfficialCurveBean> curves = new ArrayList<>();
+        int missingCurves = 0;
+        for (CurveStatus status : mDSFacade.getOfficialYieldCurveItemDAO().findStatus(date)) {
+            OfficialCurveBean bean = new OfficialCurveBean(status, date);
+            if (status.needed() && !status.official()) {
+                curves.add(missingCurves++, bean);
+            } else {
+                curves.add(bean);
+            }
+        }
+        return new Content(date, first, curves, missing.size() + missingCurves);
     }
 
-    private static String status(InstrumentQuote quote, InstrumentQuoteHist official, LocalDate date) {
-        String exclusion = InstrumentQuoteHistDAO.exclusion(quote, date);
+    private static String status(InstrumentQuote quote, OfficialQuote official, LocalDate date) {
+        String exclusion = OfficialQuoteDAO.exclusion(quote, date);
         if (official == null) {
             return exclusion == null ? "To save" : "Missing: " + exclusion;
         }
@@ -119,31 +170,130 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         if (exclusion == null && !official.getBid().equals(quote.getBid())) {
             return "Official, changed since: save again";
         }
+        if (!date.equals(official.getPriceDate())) {
+            // confermato dall'utente
+            return "Official, " + (official.getPriceDate() == null ? "price date unknown" : "price of " + official.getPriceDate());
+        }
         return "Official";
     }
 
     @SuppressWarnings("unchecked")
     private void show(Content content) {
         ((FndtTableModel<OfficialPriceBean>) table.getModel()).setData(content.rows());
+        ((FndtTableModel<OfficialCurveBean>) curveTable.getModel()).setData(content.curves());
         lblHeader.setText(TITLE + " of " + content.date() + (content.missing() == 0
                 ? "" : " - " + content.missing() + " missing for the end of day"));
         autoResizeColumns(table);
+        autoResizeColumns(curveTable);
     }
 
     /**
-     * Pulsante Save: salva come ufficiali i prezzi della data ufficiale.
+     * Pulsante Save: salva come ufficiali prezzi e curve della data ufficiale;
+     * per quelli di un altro giorno chiede prima conferma.
      */
     @Override
     public void downloadAction() {
-        run("Saving official prices ... Please wait.", true);
+        final ToConfirm toConfirm;
+        try {
+            toConfirm = findToConfirm();
+        } catch (RuntimeException e) {
+            showError(e);
+            return;
+        }
+        Confirmed confirmed = toConfirm.isEmpty() ? new Confirmed(Set.of(), Set.of()) : askConfirmation(toConfirm);
+        if (confirmed != null) {
+            run("Saving official prices and curves ... Please wait.", confirmed);
+        }
     }
 
     @Override
     public void refreshAction() {
-        run("Reading prices ... Please wait.", false);
+        run("Reading prices and curves ... Please wait.", null);
     }
 
-    private void run(String message, boolean save) {
+    private ToConfirm findToConfirm() {
+        mDSFacade.getMarketDataService().refreshOfficialDate();
+        LocalDate date = mDSFacade.getMarketDataService().getOfficialDate();
+        return new ToConfirm(date, mDSFacade.getOfficialQuoteDAO().findToConfirm(date),
+                mDSFacade.getOfficialYieldCurveItemDAO().findStatus(date).stream().filter(s -> s.toConfirm(date)).toList());
+    }
+
+    /**
+     * Elenco dei dati di un altro giorno o senza data, nessuno gia' scelto:
+     * prima le curve, poi i prezzi, nell'ordine delle due liste.
+     */
+    private static DefaultTableModel confirmationModel(ToConfirm toConfirm) {
+        DefaultTableModel model = new DefaultTableModel(new Object[]{"Save", "Type", "Code", "Provider", "Bid", "Date"}, 0) {
+            @Override
+            public Class<?> getColumnClass(int columnIndex) {
+                return columnIndex == 0 ? Boolean.class : columnIndex == 4 ? Double.class : String.class;
+            }
+
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return column == 0;
+            }
+        };
+        for (CurveStatus c : toConfirm.curves()) {
+            model.addRow(new Object[]{false, "Curve", c.code(), c.provider(), null, describe(c.priceDate())});
+        }
+        for (InstrumentQuote q : toConfirm.quotes()) {
+            model.addRow(new Object[]{false, "Price", q.getCode(), q.getProvider(), q.getBid(), describe(q.getPriceDate())});
+        }
+        return model;
+    }
+
+    private static Confirmed selected(ToConfirm toConfirm, DefaultTableModel model) {
+        Set<Integer> quotes = new HashSet<>();
+        Set<Integer> curves = new HashSet<>();
+        int curveCount = toConfirm.curves().size();
+        for (int i = 0; i < model.getRowCount(); i++) {
+            if (Boolean.TRUE.equals(model.getValueAt(i, 0))) {
+                if (i < curveCount) {
+                    curves.add(toConfirm.curves().get(i).id());
+                } else {
+                    quotes.add(toConfirm.quotes().get(i - curveCount).getIdInstrumentQuote());
+                }
+            }
+        }
+        return new Confirmed(quotes, curves);
+    }
+
+    /**
+     * @return gli id scelti, null se l'utente annulla
+     */
+    private Confirmed askConfirmation(ToConfirm toConfirm) {
+        DefaultTableModel model = confirmationModel(toConfirm);
+        JTable list = new ZebraTable();
+        list.setModel(model);
+        list.putClientProperty("terminateEditOnFocusLost", true);
+        JScrollPane scroll = new JScrollPane(list);
+        scroll.setPreferredSize(new Dimension(640, 360));
+        JPanel panel = new JPanel(new BorderLayout(5, 10));
+        panel.add(new JLabel("<html>These prices and curves are not of " + toConfirm.date() + ", or their date is unknown.<br>"
+                + "Select the ones to save anyway as official of " + toConfirm.date()
+                + " (e.g. market holiday); the others are left out.</html>"), BorderLayout.NORTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        Object[] options = {"Save", "Cancel"};
+        int answer = JOptionPane.showOptionDialog(SwingUtilities.getWindowAncestor(this), panel, TITLE,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        return answer == 0 ? selected(toConfirm, model) : null;
+    }
+
+    private static String describe(LocalDate date) {
+        return date == null ? "unknown" : date.toString();
+    }
+
+    private void showError(Exception e) {
+        LoggerMgr.logError(e.getLocalizedMessage());
+        JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(this),
+                "Error: " + e.getLocalizedMessage(), TITLE, JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
+     * @param confirmed salva con le conferme dell'utente; null = solo lettura
+     */
+    private void run(String message, Confirmed confirmed) {
         final JDialog loadingDialog = createLoadingDialog(message);
         SwingWorker<Content, Void> worker = new SwingWorker<>() {
 
@@ -151,11 +301,12 @@ public class OfficialPricePanel extends FndtAbstactPanel {
 
             @Override
             protected Content doInBackground() {
-                if (save) {
-                    mDSFacade.getMarketDataService().refreshOfficialDate();
+                if (confirmed != null) {
                     LocalDate date = mDSFacade.getMarketDataService().getOfficialDate();
-                    summary = summary(date, mDSFacade.getInstrumentQuoteHistDAO().saveOfficial(date),
-                            mDSFacade.getInstrumentQuoteHistDAO().findMissing(date));
+                    OfficialQuoteDAO quoteDAO = mDSFacade.getOfficialQuoteDAO();
+                    OfficialYieldCurveItemDAO curveDAO = mDSFacade.getOfficialYieldCurveItemDAO();
+                    summary = summary("Official prices", date, quoteDAO.saveOfficial(date, confirmed.quotes()), quoteDAO.findMissing(date))
+                            + "\n\n" + summary("Official curves", date, curveDAO.saveOfficial(date, confirmed.curves()), curveDAO.findMissing(date));
                 }
                 return readContent();
             }
@@ -169,9 +320,7 @@ public class OfficialPricePanel extends FndtAbstactPanel {
                         showSummary(summary);
                     }
                 } catch (InterruptedException | ExecutionException e) {
-                    LoggerMgr.logError(e.getLocalizedMessage());
-                    JOptionPane.showMessageDialog(SwingUtilities.getWindowAncestor(OfficialPricePanel.this),
-                            "Error: " + e.getLocalizedMessage(), TITLE, JOptionPane.ERROR_MESSAGE);
+                    showError(e);
                 }
             }
         };
@@ -179,8 +328,8 @@ public class OfficialPricePanel extends FndtAbstactPanel {
         loadingDialog.setVisible(true);
     }
 
-    private static String summary(LocalDate date, InstrumentQuoteHistDAO.SaveResult result, List<String> missing) {
-        StringBuilder sb = new StringBuilder("Official prices of ").append(date).append(": ")
+    private static String summary(String what, LocalDate date, OfficialQuoteDAO.SaveResult result, List<String> missing) {
+        StringBuilder sb = new StringBuilder(what).append(" of ").append(date).append(": ")
                 .append(result.saved()).append(" saved, ").append(result.corrected()).append(" corrected, ")
                 .append(result.unchanged()).append(" unchanged, ").append(result.excluded().size()).append(" excluded.");
         sb.append(missing.isEmpty() ? "\n\nNothing missing for the end of day."

@@ -2,6 +2,8 @@ import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
 import { InstrumentField, YCurveField } from './FormFields.tsx';
+import { QuoteInUseNote } from './QuoteInUse.tsx';
+import { useQuoteInUse } from './useQuoteInUse.ts';
 import { useState } from 'react';
 
 import type { PricingRequest, PricingResponse, YieldCurveDto, GenericMasterDataDto } from '../services/dto.ts';
@@ -28,6 +30,7 @@ export const FxFuturePForm = ({ masterDataList, yieldCurveList, data, results, o
         onChange({ ...data, [field]: value });
     };
     const [masterData, setMasterData] = useState<GenericMasterDataDto>();
+    const quoteInUse = useQuoteInUse(data, onChange, true);
 
     return (
         <div className="surface-ground p-3 border-bottom-1 surface-border">
@@ -61,6 +64,7 @@ export const FxFuturePForm = ({ masterDataList, yieldCurveList, data, results, o
 
                 <div className="col-12 md:col-3">
                     <label className="block mb-2 font-bold text-sm">Spot Price</label>
+                    <QuoteInUseNote quote={quoteInUse} />
                     <InputNumber
                         value={data.referencePrice}
                         onValueChange={(e) => updateRequest('referencePrice', e.value)}

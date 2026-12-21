@@ -17,7 +17,8 @@ import org.softcaster.core.data.FltSecurityMasterDataDAO;
 import org.softcaster.core.data.ForexMasterDataDAO;
 import org.softcaster.core.data.FxFutureMasterDataDAO;
 import org.softcaster.core.data.InstrumentQuoteDAO;
-import org.softcaster.core.data.InstrumentQuoteHistDAO;
+import org.softcaster.core.data.OfficialQuoteDAO;
+import org.softcaster.core.data.OfficialYieldCurveItemDAO;
 import org.softcaster.core.data.IssuerDAO;
 import org.softcaster.core.data.MmFutureMasterDataDAO;
 import org.softcaster.core.data.FutureOptionMasterDataDAO;
@@ -53,7 +54,10 @@ public class MDSFacade {
     private InstrumentQuoteDAO instrumentQuoteDAO;
 
     @Autowired
-    private InstrumentQuoteHistDAO instrumentQuoteHistDAO;
+    private OfficialQuoteDAO officialQuoteDAO;
+
+    @Autowired
+    private OfficialYieldCurveItemDAO officialYieldCurveItemDAO;
 
     @Autowired
     private SecurityMasterDataDAO securityMasterDataDAO;
@@ -226,8 +230,12 @@ public class MDSFacade {
         return instrumentQuoteDAO;
     }
 
-    public InstrumentQuoteHistDAO getInstrumentQuoteHistDAO() {
-        return instrumentQuoteHistDAO;
+    public OfficialQuoteDAO getOfficialQuoteDAO() {
+        return officialQuoteDAO;
+    }
+
+    public OfficialYieldCurveItemDAO getOfficialYieldCurveItemDAO() {
+        return officialYieldCurveItemDAO;
     }
 
     /**

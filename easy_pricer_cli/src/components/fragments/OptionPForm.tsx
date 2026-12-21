@@ -2,6 +2,8 @@ import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
 import { Calendar } from 'primereact/calendar';
 import { InstrumentField, YCurveField } from './FormFields.tsx';
+import { QuoteInUseNote } from './QuoteInUse.tsx';
+import { useQuoteInUse } from './useQuoteInUse.ts';
 import { useState } from 'react';
 import type { PricingRequest, PricingResponse, YieldCurveDto } from '../services/dto.ts';
 import type { OptionSeriesDto } from '../services/services.ts';
@@ -48,6 +50,7 @@ const ResultField = ({ label, value, digits = 5 }: { label: string, value?: numb
 export const OptionPForm = ({ masterDataList, yieldCurveList, data, results, onChange }: OptionPricingFormProps) => {
 
     const [masterData, setMasterData] = useState<OptionSeriesDto>();
+    const quoteInUse = useQuoteInUse(data, onChange, false);
     const assetClass = masterData?.assetClass;
     const isFx = assetClass === 'FXO';
     const isBond = assetClass === 'BDO';
@@ -105,6 +108,7 @@ export const OptionPForm = ({ masterDataList, yieldCurveList, data, results, onC
 
                 <div className="col-12 md:col-3">
                     <label className="block mb-2 font-bold text-sm">{underlyingLabel(assetClass)} (empty = quote)</label>
+                    <QuoteInUseNote quote={quoteInUse} />
                     <InputNumber
                         value={data.referencePrice ?? null}
                         onValueChange={(e) => updateRequest('referencePrice', e.value ?? undefined)}

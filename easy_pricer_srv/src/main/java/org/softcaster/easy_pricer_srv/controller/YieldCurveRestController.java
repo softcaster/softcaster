@@ -17,6 +17,10 @@ public class YieldCurveRestController {
     @Autowired
     private YieldCurveEntityDAO dao;
 
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("marketDataService")
+    private org.softcaster.easy_pricer_mds_core.MarketDataService marketDataService;
+
     @GetMapping("/yield_curve/r01")
     public ResponseEntity findAll() {
         List<YieldCurveEntity> listaYieldCurve = dao.findAll();
@@ -31,6 +35,9 @@ public class YieldCurveRestController {
         List<YieldCurveDto> listaYieldCurve = dao.findAllDto();
         if (listaYieldCurve == null) {
             return new ResponseEntity(null, HttpStatus.NOT_FOUND);
+        }
+        for (YieldCurveDto curve : listaYieldCurve) {
+            curve.setSource(marketDataService.describeCurveSource(curve.getCode()));
         }
         return new ResponseEntity(listaYieldCurve, HttpStatus.OK);
     }

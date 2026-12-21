@@ -6,9 +6,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface InstrumentQuoteHistRepository extends JpaRepository<InstrumentQuoteHist, Integer> {
+public interface OfficialQuoteRepository extends JpaRepository<OfficialQuote, Integer> {
 
-    public List<InstrumentQuoteHist> findByPriceDateOrderByCode(LocalDate priceDate);
+    public List<OfficialQuote> findByOfficialDateOrderByCode(LocalDate officialDate);
+
+    public OfficialQuote findByInstrumentQuoteAndOfficialDate(Integer instrumentQuote, LocalDate officialDate);
 
     /**
      * Quotazioni che servono alla chiusura del giorno: degli strumenti in

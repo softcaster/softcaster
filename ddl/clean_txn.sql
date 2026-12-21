@@ -10,7 +10,7 @@ delete from position_detail;
 delete from financial_txn_components;
 delete from financial_txn;
 delete from instrument_valuation;
---delete from instrument_quote_hist;
+--delete from official_instrument_quote;
 --delete from instrument_quote;
 
 -- ----------------------------------------------------------------------------
@@ -30,7 +30,7 @@ join asset_class ac on ac.id_asset_class = md.asset_class
 where ac.code in ('XRM', 'FRM', 'FXA', 'CMA', 'OFX', 'OCM');
 
 -- quotazioni e regole broker (di norma assenti per gli OTC)
-delete from instrument_quote_hist where master_data in (select id_master_data from otc_md);
+delete from official_instrument_quote where master_data in (select id_master_data from otc_md);
 delete from instrument_quote where master_data in (select id_master_data from otc_md);
 delete from broker_instrument_rules where master_data in (select id_master_data from otc_md);
 

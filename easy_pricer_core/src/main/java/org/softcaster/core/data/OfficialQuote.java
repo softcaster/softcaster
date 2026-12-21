@@ -18,24 +18,24 @@ import java.time.LocalTime;
 import org.hibernate.annotations.JdbcTypeCode;
 
 /**
- * Prezzo ufficiale di fine giornata di una quotazione (instrument_quote_hist):
- * uno per quotazione e giorno. Lo usano la chiusura di giornata e il suo MtM;
- * instrument_quote resta l'ultimo prezzo scaricato, anche intraday.
+ * Prezzo ufficiale di una quotazione (official_instrument_quote): uno per quotazione e
+ * data ufficiale. Lo usano la chiusura di giornata e, se c'e', i calcoli
+ * intraday; instrument_quote e' il buffer con l'ultimo prezzo scaricato.
  */
 @Entity
-@Table(name = "instrument_quote_hist")
+@Table(name = "official_instrument_quote")
 @SuppressWarnings("PersistenceUnitPresent")
-public class InstrumentQuoteHist implements Serializable {
+public class OfficialQuote implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
     @Id
-    @SequenceGenerator(name = "instrument_quote_hist_seq", sequenceName = "instrument_quote_hist_s", allocationSize = 1)
-    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "instrument_quote_hist_seq")
-    @Column(name = "id_instrument_quote_hist")
-    private Integer idInstrumentQuoteHist;
+    @SequenceGenerator(name = "official_instrument_quote_seq", sequenceName = "official_instrument_quote_s", allocationSize = 1)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "official_instrument_quote_seq")
+    @Column(name = "id_official_instrument_quote")
+    private Integer idOfficialQuote;
 
-    // id di instrument_quote, senza relazione: serve solo come chiave con price_date
+    // id di instrument_quote, senza relazione: serve solo come chiave con official_date
     @Column(name = "instrument_quote", nullable = false)
     private Integer instrumentQuote;
 
@@ -57,7 +57,13 @@ public class InstrumentQuoteHist implements Serializable {
     @Column(name = "ask", nullable = false)
     private Double ask;
 
-    @Column(name = "price_date", nullable = false)
+    // giorno per cui il prezzo e' ufficiale (data ufficiale del sistema al salvataggio)
+    @Column(name = "official_date", nullable = false)
+    private LocalDate officialDate;
+
+    // giorno a cui il prezzo si riferisce davvero: diverso da officialDate solo se
+    // confermato dall'utente, null = non noto
+    @Column(name = "price_date")
     private LocalDate priceDate;
 
     @Column(name = "price_time")
@@ -66,16 +72,16 @@ public class InstrumentQuoteHist implements Serializable {
     @Column(name = "saved_at", nullable = false)
     private LocalDateTime savedAt;
 
-    protected InstrumentQuoteHist() {
+    protected OfficialQuote() {
     }
 
     /**
-     * Prezzo ufficiale del giorno a cui si riferisce la quotazione.
+     * Prezzo ufficiale del giorno dalla quotazione del buffer.
      */
-    InstrumentQuoteHist(InstrumentQuote quote) {
+    OfficialQuote(InstrumentQuote quote, LocalDate officialDate) {
         this.instrumentQuote = quote.getIdInstrumentQuote();
         this.masterData = quote.getMasterData();
-        this.priceDate = quote.getPriceDate();
+        this.officialDate = officialDate;
         update(quote);
     }
 
@@ -87,12 +93,14 @@ public class InstrumentQuoteHist implements Serializable {
         this.provider = quote.getProvider();
         this.bid = quote.getBid();
         this.ask = quote.getAsk();
+        this.priceDate = quote.getPriceDate();
         this.priceTime = quote.getPriceTime();
         this.savedAt = LocalDateTime.now();
     }
 
     boolean samePrice(InstrumentQuote quote) {
         return bid.equals(quote.getBid()) && ask.equals(quote.getAsk())
+                && java.util.Objects.equals(priceDate, quote.getPriceDate())
                 && java.util.Objects.equals(priceTime, quote.getPriceTime())
                 && java.util.Objects.equals(provider, quote.getProvider());
     }
@@ -113,8 +121,8 @@ public class InstrumentQuoteHist implements Serializable {
         return quote;
     }
 
-    public Integer getIdInstrumentQuoteHist() {
-        return idInstrumentQuoteHist;
+    public Integer getIdOfficialQuote() {
+        return idOfficialQuote;
     }
 
     public Integer getInstrumentQuote() {
@@ -139,6 +147,10 @@ public class InstrumentQuoteHist implements Serializable {
 
     public Double getAsk() {
         return ask;
+    }
+
+    public LocalDate getOfficialDate() {
+        return officialDate;
     }
 
     public LocalDate getPriceDate() {

@@ -24,10 +24,22 @@ public interface InstrumentQuoteRepository extends JpaRepository<InstrumentQuote
     public void deleteInstrumentQuotes(@Param("id") Integer masterData);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "DELETE FROM instrument_quote_hist WHERE master_data = :id", nativeQuery = true)
-    public void deleteInstrumentQuoteHist(@Param("id") Integer masterData);
+    @Query(value = "DELETE FROM official_instrument_quote WHERE master_data = :id", nativeQuery = true)
+    public void deleteOfficialQuotes(@Param("id") Integer masterData);
 
     public InstrumentQuote findByMasterDataCode(String code);
+
+    @Query(value = """
+        select coalesce(u.code, md.code)
+        from master_data md
+        left join future_option_master_data fo on fo.id_master_data = md.id_master_data
+        left join spot_option_master_data so on so.id_master_data = md.id_master_data
+        left join fx_future_master_data ff on ff.id_master_data = md.id_master_data
+        left join fx_future_product fp on fp.id_future_product = ff.future_product
+        left join master_data u on u.id_master_data = coalesce(fo.underlying, so.underlying, fp.underlying)
+        where md.code = :code
+    """, nativeQuery = true)
+    public String findPricingCode(@Param("code") String code);
 
     public InstrumentQuote findByMasterDataIdMasterData(Integer masterDataId);
 }

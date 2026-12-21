@@ -323,6 +323,16 @@ export interface YieldCurveDto {
     yieldCurveId: number;
     code: string;
     description: string;
+    source?: string;    // tassi in uso: "Official 2026-12-18" o "Buffer"
+}
+
+// Prezzo proposto dalle finestre di pricing: ufficiale del giorno, altrimenti buffer
+export interface QuoteInUseDto {
+    code: string | null;        // strumento quotato: quello richiesto o il suo sottostante
+    price: number | null;
+    priceDate: string | null;
+    official: boolean;
+    source: string;
 }
 
 export const DEFAULT_YCURVE_DTO: YieldCurveDto = {

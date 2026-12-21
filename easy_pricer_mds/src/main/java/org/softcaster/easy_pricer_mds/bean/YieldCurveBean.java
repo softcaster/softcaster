@@ -35,6 +35,8 @@ public class YieldCurveBean implements IFndtModel {
                 yieldCurve.getCalendar().getCode();
             case 4 ->
                 yieldCurve.getProvider();
+            case 5 ->
+                yieldCurve.findPriceDate() == null ? "" : yieldCurve.findPriceDate().toString();
             default ->
                 null;
         };
@@ -42,7 +44,7 @@ public class YieldCurveBean implements IFndtModel {
 
     @Override
     public String[] getColumnNames() {
-        return new String[]{"Description", "Code", "Currency", "Calendar", "Provider"};
+        return new String[]{"Description", "Code", "Currency", "Calendar", "Provider", "Rates Date"};
     }
 
     public YieldCurveEntity getYieldCurve() {

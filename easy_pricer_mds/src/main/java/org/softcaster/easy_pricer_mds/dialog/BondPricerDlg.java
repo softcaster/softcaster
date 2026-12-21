@@ -7,7 +7,9 @@ package org.softcaster.easy_pricer_mds.dialog;
 import java.text.ParseException;
 import org.softcaster.commons.ui.dialog.DialogHelper;
 import org.softcaster.commons.utils.Converter;
+import org.softcaster.core.data.InstrumentQuote;
 import org.softcaster.easy_pricer_mds.MDSFacade;
+import org.softcaster.easy_pricer_mds_core.MarketDataService;
 import org.softcaster.easy_pricer_mds.bean.BondBean;
 import org.softcaster.easy_pricer_mds.bean.FltBondBean;
 import org.softcaster.easy_pricer_mds_core.calc.CashFlowInstrumentCalculator;
@@ -528,6 +530,21 @@ public class BondPricerDlg extends javax.swing.JDialog {
         if (fltBean != null) {
             txtISIN.setText(fltBean.getInstrumentQuote().getMasterData().getCode());
             txtDescription.setText(fltBean.getInstrumentQuote().getMasterData().getDescription());
+        }
+        proposePrice(txtISIN.getText());
+    }
+
+    /**
+     * Propone il prezzo in uso: quello ufficiale del giorno se e' stato
+     * salvato, altrimenti l'ultimo del buffer (origine nel tooltip).
+     */
+    private void proposePrice(String code) {
+        MarketDataService mds = mDSFacade.getMarketDataService();
+        InstrumentQuote quote = mds.findQuote(code);
+        if (quote != null && quote.getBid() != null && quote.getBid() > 0.) {
+            txtRefPrice.setText(Converter.fromDouble(quote.getBid()));
+            txtRefPrice.setToolTipText((mds.isOfficial(quote) ? "Official price, " : "Latest price, not official, ")
+                    + quote.describePriceDate());
         }
     }
 }

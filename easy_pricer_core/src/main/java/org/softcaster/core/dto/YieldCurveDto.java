@@ -13,6 +13,16 @@ public class YieldCurveDto {
     private Integer yieldCurveId;
     private String code;
     private String description;
+    // da dove vengono i tassi in uso: "Official yyyy-MM-dd" o "Buffer"
+    private String source;
+
+    public String getSource() {
+        return source;
+    }
+
+    public void setSource(String source) {
+        this.source = source;
+    }
 
     /**
      * @return the yieldCurveId

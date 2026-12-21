@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.softcaster.core.data.OfficialYieldCurveItemDAO;
 import org.softcaster.core.data.SpreadCurveEntity;
 import org.softcaster.core.data.SpreadCurveEntityDAO;
 import org.softcaster.core.data.YieldCurveEntity;
@@ -42,6 +43,8 @@ public class YieldCurveBuilder {
     SpreadCurveEntityDAO spreadCurveEntityDAO;
     @Autowired
     YieldCurveSpreadDAO yieldCurveSpreadDAO;
+    @Autowired
+    OfficialYieldCurveItemDAO officialYieldCurveItemDAO;
 
     public CurveKind getCurveKind(String code) {
         boolean spread = spreadCurveEntityDAO.existsByCode(code);
@@ -95,7 +98,7 @@ public class YieldCurveBuilder {
         return new SpreadedCurve(base, SpreadProfile.of(officialDate, buckets));
     }
 
-    public SpreadedCurve buildSpreadCurve(SpreadCurveEntity dbCurve, LocalDate officialDate) {
+    public SpreadedCurve buildSpreadCurve(SpreadCurveEntity dbCurve, LocalDate officialDate, boolean officialOnly) {
         List<? extends AbstractYieldCurveSpread> rows = yieldCurveSpreadDAO.findLatest(dbCurve.getIdSpreadCurve(), officialDate);
         if (rows.isEmpty()) {
             throw new IllegalStateException("Curve " + dbCurve.getCode() + " requires z-spreads but none found on or before " + officialDate);
@@ -111,14 +114,20 @@ public class YieldCurveBuilder {
         }
 
         YieldCurveEntity baseCurve = yieldCurveEntityDAO.findByCode(dbCurve.getBaseCurve().getCode());
-        return new SpreadedCurve(buildYieldCurve(baseCurve, officialDate), SpreadProfile.of(officialDate, buckets));
+        return new SpreadedCurve(buildYieldCurve(baseCurve, officialDate, officialOnly), SpreadProfile.of(officialDate, buckets));
     }
 
-    public YieldCurve buildYieldCurve(YieldCurveEntity dbCurve, LocalDate officialDate) {
+    /**
+     * Curva dai tassi ufficiali del giorno (official_yield_curve_item); se
+     * mancano, dal buffer (yield_curve_item) o, con officialOnly, errore. La
+     * curva di supporto segue la stessa regola.
+     */
+    public YieldCurve buildYieldCurve(YieldCurveEntity dbCurve, LocalDate officialDate, boolean officialOnly) {
         if (dbCurve != null) {
             Currency currency = Currency.getInstance(dbCurve.getCurrency().getIsoCode());
             List<CurveNode> nodes = null;
-            List<MarketQuote> marketQuotes = withFillCurve(dbCurve, getMarketQuotes(dbCurve));
+            List<MarketQuote> marketQuotes = withFillCurve(dbCurve, getMarketQuotes(dbCurve, officialDate, officialOnly),
+                    fill -> getMarketQuotes(fill, officialDate, officialOnly));
             if (marketQuotes != null && !marketQuotes.isEmpty()) {
                 nodes = CurveBootstrapper.bootstrap(officialDate, marketQuotes);
             }
@@ -129,6 +138,13 @@ public class YieldCurveBuilder {
     }
 
     public DiscountCurve buildDiscountCurve(String code, LocalDate officialDate) {
+        return buildDiscountCurve(code, officialDate, false);
+    }
+
+    /**
+     * @param officialOnly solo tassi ufficiali del giorno (chiusura)
+     */
+    public DiscountCurve buildDiscountCurve(String code, LocalDate officialDate, boolean officialOnly) {
 
         SpreadCurveEntity sc = spreadCurveEntityDAO.findByCodeWithBase(code);
         YieldCurveEntity yc = yieldCurveEntityDAO.findByCode(code);
@@ -137,10 +153,10 @@ public class YieldCurveBuilder {
         }
 
         if (sc != null) {
-            return buildSpreadCurve(sc, officialDate);
+            return buildSpreadCurve(sc, officialDate, officialOnly);
         }
         if (yc != null) {
-            return buildYieldCurve(yc, officialDate);
+            return buildYieldCurve(yc, officialDate, officialOnly);
         }
         throw new IllegalArgumentException("Unknown curve: " + code);
     }
@@ -179,12 +195,17 @@ public class YieldCurveBuilder {
      * (saveOrUpdateCurve).
      */
     public List<MarketQuote> withFillCurve(YieldCurveEntity dbCurve, List<MarketQuote> quotes) {
+        return withFillCurve(dbCurve, quotes, this::getMarketQuotes);
+    }
+
+    private List<MarketQuote> withFillCurve(YieldCurveEntity dbCurve, List<MarketQuote> quotes,
+            Function<YieldCurveEntity, List<MarketQuote>> fillSource) {
         if (dbCurve == null || dbCurve.getFillCurve() == null || quotes == null || quotes.isEmpty()) {
             return quotes;
         }
         String fillCode = yieldCurveEntityDAO.getCodeFromId(dbCurve.getFillCurve());
         YieldCurveEntity fill = fillCode == null ? null : yieldCurveEntityDAO.findByCode(fillCode);
-        List<MarketQuote> fillQuotes = getMarketQuotes(fill);
+        List<MarketQuote> fillQuotes = fill == null ? null : fillSource.apply(fill);
         if (fillQuotes == null || fillQuotes.isEmpty()) {
             return quotes;
         }
@@ -288,6 +309,31 @@ public class YieldCurveBuilder {
         return newInput;
     }
 
+    /**
+     * Tassi della curva: quelli ufficiali del giorno, altrimenti il buffer.
+     *
+     * @param officialOnly il buffer non e' ammesso: senza tassi ufficiali errore
+     */
+    private List<MarketQuote> getMarketQuotes(YieldCurveEntity dbCurve, LocalDate officialDate, boolean officialOnly) {
+        List<YieldCurveItem> official = officialYieldCurveItemDAO.findItems(dbCurve.getIdYieldCurve(), officialDate);
+        if (!official.isEmpty()) {
+            return official.stream().map(this::getMarketQuote).collect(Collectors.toCollection(ArrayList::new));
+        }
+        if (officialOnly) {
+            throw new OfficialRatesMissingException(dbCurve.getCode(), officialDate);
+        }
+        return getMarketQuotes(dbCurve);
+    }
+
+    /**
+     * La curva (o la base di una curva a spread) ha i tassi ufficiali del giorno.
+     */
+    public boolean hasOfficialRates(String code, LocalDate officialDate) {
+        SpreadCurveEntity sc = spreadCurveEntityDAO.findByCodeWithBase(code);
+        YieldCurveEntity yc = yieldCurveEntityDAO.findByCode(sc == null ? code : sc.getBaseCurve().getCode());
+        return yc != null && !officialYieldCurveItemDAO.findItems(yc.getIdYieldCurve(), officialDate).isEmpty();
+    }
+
     public List<MarketQuote> getMarketQuotes(YieldCurveEntity dbCurve) {
         List<MarketQuote> newInput = null;
         // Recupero yield curve
@@ -305,7 +351,12 @@ public class YieldCurveBuilder {
         return newInput;
     }
 
-    public void saveOrUpdateCurve(String curveId, List<CurveNode> newInputs) {
+    /**
+     * Salva nel buffer i tassi scaricati.
+     *
+     * @param priceDate giorno a cui si riferiscono, null se il provider non lo indica
+     */
+    public void saveOrUpdateCurve(String curveId, List<CurveNode> newInputs, LocalDate priceDate) {
 
         if (newInputs == null || newInputs.isEmpty()) {
             return;
@@ -335,6 +386,7 @@ public class YieldCurveBuilder {
                         YieldCurveItem existingItem = existingDbItems.get(key);
                         existingItem.setAsk(node.mq().rate());
                         existingItem.setBid(node.mq().rate());
+                        existingItem.setPriceDate(priceDate);
                         updatedItems.add(existingItem);
                     } else {
                         // Il nodo è nuovo: crea una nuova entità (INSERT)
@@ -348,6 +400,7 @@ public class YieldCurveBuilder {
                         newItem.setDaycount(node.mq().daycount());
                         newItem.setCompounding(node.mq().compounding());
                         newItem.setNodeType(node.mq().nodeType());
+                        newItem.setPriceDate(priceDate);
                         updatedItems.add(newItem);
                     }
                 }

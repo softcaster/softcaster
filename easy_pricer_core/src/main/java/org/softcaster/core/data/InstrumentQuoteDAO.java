@@ -39,6 +39,15 @@ public class InstrumentQuoteDAO {
         return repository.findByMasterDataIdMasterData(masterDataId);
     }
 
+    /**
+     * Codice dell'anagrafica il cui prezzo serve a valutare uno strumento: il
+     * sottostante per opzioni e future su cambi, altrimenti lo strumento.
+     */
+    @Transactional(readOnly = true)
+    public String findPricingCode(String code) {
+        return repository.findPricingCode(code);
+    }
+
     @Transactional
     public InstrumentQuote saveOrUpdate(InstrumentQuote instrumentQuote) {
         return repository.save(instrumentQuote);

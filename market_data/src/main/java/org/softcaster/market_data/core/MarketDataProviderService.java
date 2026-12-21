@@ -69,6 +69,23 @@ public class MarketDataProviderService {
      * @return 
      */
     public List<MarketQuote> getNewInput(String provider, String curveId, java.time.LocalDate referenceDate) {
+        RatesInput input = getRatesInput(provider, curveId, referenceDate);
+        return input == null ? null : input.quotes();
+    }
+
+    /**
+     * Nodi di una curva con il giorno a cui si riferiscono.
+     *
+     * @param priceDate giorno dei tassi, null se il provider non lo indica per
+     * tutti i nodi
+     */
+    public record RatesInput(List<MarketQuote> quotes, java.time.LocalDate priceDate) {
+    }
+
+    /**
+     * Come getNewInput, con il giorno dei tassi; null se non ci sono tassi.
+     */
+    public RatesInput getRatesInput(String provider, String curveId, java.time.LocalDate referenceDate) {
 
         if (provider == null || provider.isBlank()) {
             return null;
@@ -107,9 +124,28 @@ public class MarketDataProviderService {
                 }
             }
         }
-        return newInput;
+        return newInput == null ? null : new RatesInput(newInput, priceDate(nodes));
     }
 
+    /**
+     * Giorno comune dei tassi: gli overnight (1 giorno) possono avere il fixing
+     * di un giorno prima e non contano; null se un altro nodo non ha data o le
+     * date sono diverse.
+     */
+    static java.time.LocalDate priceDate(List<Node> nodes) {
+        java.util.Set<java.time.LocalDate> dates = new java.util.HashSet<>();
+        for (Node n : nodes) {
+            if (!isOvernight(n)) {
+                dates.add(n.data() == null ? null : n.data().priceDate());
+            }
+        }
+        return dates.size() == 1 ? dates.iterator().next() : null;
+    }
+
+    private static boolean isOvernight(Node n) {
+        return n.offset() != null && n.offset().step() == 1
+                && n.offset().offsetType() == org.softcaster.engine.enums.OffsetType.DAYS;
+    }
     public List<String> getProviders() {
         return factory.gerProviders();
     }
@@ -148,9 +184,7 @@ public class MarketDataProviderService {
             if (d == null || d.equals(referenceDate)) {
                 continue;
             }
-            boolean overnight = n.offset() != null && n.offset().step() == 1
-                    && n.offset().offsetType() == org.softcaster.engine.enums.OffsetType.DAYS;
-            if (overnight && d.isBefore(referenceDate) && !d.isBefore(referenceDate.minusDays(OVERNIGHT_MAX_DAYS))) {
+            if (isOvernight(n) && d.isBefore(referenceDate) && !d.isBefore(referenceDate.minusDays(OVERNIGHT_MAX_DAYS))) {
                 continue;
             }
             wrong.add(n.symbol() + " " + d);

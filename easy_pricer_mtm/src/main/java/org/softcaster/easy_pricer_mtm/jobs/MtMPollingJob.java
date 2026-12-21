@@ -155,10 +155,11 @@ public class MtMPollingJob implements IMtmDataHelper {
         // (/internal/system/market_data), non si ricaricano
         LocalDate valuationDate = getOfficialDate();
         // un giro di polling o un MtM a richiesta li avrebbe sostituiti con gli ultimi prezzi
-        if (valuationDate == null || !valuationDate.equals(marketDataService.getOfficialPricesDate())) {
-            return EodTaskResult.failed(EodStep.MTM, valuationDate, "Official prices of " + valuationDate
-                    + " not loaded (prices in use: " + (marketDataService.getOfficialPricesDate() == null
-                    ? "latest" : marketDataService.getOfficialPricesDate()) + "). Start the end of day again");
+        if (valuationDate == null || !valuationDate.equals(marketDataService.getOfficialPricesDate())
+                || !valuationDate.equals(marketDataService.getOfficialCurvesDate())) {
+            return EodTaskResult.failed(EodStep.MTM, valuationDate, "Official prices and curves of " + valuationDate
+                    + " not loaded (prices in use: " + inUse(marketDataService.getOfficialPricesDate())
+                    + ", curves in use: " + inUse(marketDataService.getOfficialCurvesDate()) + "). Start the end of day again");
         }
 
         List<PositionDetail> details = positionDetailDAO.findAll();
@@ -203,6 +204,10 @@ public class MtMPollingJob implements IMtmDataHelper {
         }
         log.info("=== [MMS] EOD MTM {} ===", result);
         return result;
+    }
+
+    private static String inUse(LocalDate officialDate) {
+        return officialDate == null ? "intraday" : "official of " + officialDate;
     }
 
     /**

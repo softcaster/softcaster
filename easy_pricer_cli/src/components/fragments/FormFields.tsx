@@ -108,7 +108,7 @@ export const YCurveField = ({ label, value, options, onChange, showClear = false
             // 1. Cosa mostrare quando la combo è chiusa (elemento selezionato)
             valueTemplate={(option, props) => {
                 if (option) {
-                    return <span>{option.code}</span>;
+                    return <span title={option.source}>{option.code}</span>;
                 }
                 return <span>{props.placeholder}</span>;
             }}
@@ -118,7 +118,7 @@ export const YCurveField = ({ label, value, options, onChange, showClear = false
                 return (
                     <div className="flex flex-column">
                         <span className="font-bold">{option.code}</span>
-                        <small className="text-500">{option.description}</small>
+                        <small className="text-500">{option.description}{option.source ? ` - ${option.source}` : ''}</small>
                     </div>
                 );
             }}

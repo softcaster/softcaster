@@ -20,7 +20,6 @@ import org.softcaster.easy_pricer_mds.bean.YieldCurveBean;
 import org.softcaster.easy_pricer_mds.dialog.YieldCurveDlg;
 import org.softcaster.easy_pricer_mds.ui.model.YieldCurveModel;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
-import org.softcaster.engine.curve.MarketQuote;
 import org.softcaster.market_data.core.MarketDataProviderService;
 
 /**
@@ -122,11 +121,11 @@ public class YieldCurvePanel extends FndtAbstactPanel {
                 MarketDataProviderService mdsp = mDSFacade.getProviderService();
                 MarketDataService mds = mDSFacade.getMarketDataService();
                 // chiave per il provider (provider_code o codice della curva), tassi alla data ufficiale
-                List<MarketQuote> newInput = mdsp.getNewInput(bean.getYieldCurve().getProvider(),
+                MarketDataProviderService.RatesInput input = mdsp.getRatesInput(bean.getYieldCurve().getProvider(),
                         bean.getYieldCurve().getProviderKey(), mds.getOfficialDate());
                 // nessun tasso: il provider ha gia' scritto nel log il motivo, la curva resta quella caricata
-                if (newInput != null && !newInput.isEmpty()) {
-                    mds.updateYieldCurve(bean.getYieldCurve().getCode(), newInput);
+                if (input != null && !input.quotes().isEmpty()) {
+                    mds.updateYieldCurve(bean.getYieldCurve().getCode(), input.quotes(), input.priceDate());
                 }
             }
         }
@@ -216,9 +215,12 @@ public class YieldCurvePanel extends FndtAbstactPanel {
         for (YieldCurveBean bean : yieldCurveBeanList) {
             if (bean != null && bean.getYieldCurve() != null && !bean.getYieldCurve().getProvider().isBlank()) {
                 MarketDataService mds = mDSFacade.getMarketDataService();
+                // solo le curve scaricate: le altre restano con i loro tassi e la loro data
                 mds.saveOrUpdateCurveRates(bean.getYieldCurve().getCode());
             }
         }
+        // mostra la data dei tassi salvati
+        refreshModel((FndtTableModel) ycTable.getModel());
     }
 
     @Override

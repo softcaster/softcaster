@@ -61,6 +61,8 @@ public class InternalSystem {
     public ResponseEntity<String> refreshDate() {
         marketDataService.refreshOfficialDate();
         systemDateManager.init();
+        // i prezzi ufficiali in memoria erano della data vecchia
+        marketDataService.loadSpotPrice();
         marketDataService.reloadCurves();
         return new ResponseEntity<>(systemDateManager.getOfficialBusinessDate().toString(), HttpStatus.OK);
     }

@@ -13,7 +13,8 @@ import org.softcaster.core.data.EodRun;
 import org.softcaster.core.data.EodStepRun;
 import org.softcaster.core.data.EodStepRunDAO;
 import org.softcaster.core.data.FinancialTxnDAO;
-import org.softcaster.core.data.InstrumentQuoteHistDAO;
+import org.softcaster.core.data.OfficialQuoteDAO;
+import org.softcaster.core.data.OfficialYieldCurveItemDAO;
 import org.softcaster.core.data.account.AccountingEventDAO;
 import org.softcaster.core.data.account.JournalEntryLinesDAO;
 import org.softcaster.core.dto.EodTaskResult;
@@ -61,7 +62,9 @@ public class EodBatchRunner {
     @Autowired
     private JournalEntryLinesDAO journalEntryLinesDAO;
     @Autowired
-    private InstrumentQuoteHistDAO instrumentQuoteHistDAO;
+    private OfficialQuoteDAO officialQuoteDAO;
+    @Autowired
+    private OfficialYieldCurveItemDAO officialYieldCurveItemDAO;
     @Autowired
     private MicroserviceDispatcher dispatcher;
     @Autowired
@@ -113,10 +116,10 @@ public class EodBatchRunner {
         try {
             run = store.beginRun();
             info("End of day for " + run.getBusinessDate() + " started, next business date " + run.getNextBusinessDate());
-            // senza i prezzi ufficiali la chiusura non parte: calendario aperto, data invariata
-            String missingPrices = missingOfficialPrices(run.getBusinessDate());
-            if (missingPrices != null) {
-                throw new IllegalStateException(missingPrices);
+            // senza prezzi e curve ufficiali la chiusura non parte: calendario aperto, data invariata
+            String missing = missingOfficialData(run.getBusinessDate());
+            if (missing != null) {
+                throw new IllegalStateException(missing);
             }
             startMissingServices();
             // Processor e contabilita' devono lavorare; il MtM di polling si ferma:
@@ -251,29 +254,38 @@ public class EodBatchRunner {
 
     /**
      * Anche i deal entrati all'ultimo, in posizione solo dopo OPEN_CLOSING,
-     * devono avere il prezzo ufficiale.
+     * devono avere prezzo e curve ufficiali.
      */
     private EodTaskResult endOfDayMtm(LocalDate date) {
-        String missingPrices = missingOfficialPrices(date);
-        if (missingPrices != null) {
-            return EodTaskResult.failed(EodStep.MTM, date, missingPrices);
+        String missing = missingOfficialData(date);
+        if (missing != null) {
+            return EodTaskResult.failed(EodStep.MTM, date, missing);
         }
         return callTask(EodStep.MTM, date, ServiceType.MSRV, "/internal/mtm/eod");
     }
 
     /**
      * Strumenti in posizione (e loro sottostanti, consegnabili, cambi) senza
-     * prezzo ufficiale del giorno.
+     * prezzo ufficiale del giorno, e curve che servono a valutarli senza tassi
+     * ufficiali.
      *
      * @return il messaggio per l'operatore, null se non manca niente
      */
-    private String missingOfficialPrices(LocalDate date) {
-        List<String> missing = instrumentQuoteHistDAO.findMissing(date);
-        if (missing.isEmpty()) {
+    private String missingOfficialData(LocalDate date) {
+        List<String> quotes = officialQuoteDAO.findMissing(date);
+        List<String> curves = officialYieldCurveItemDAO.findMissing(date);
+        if (quotes.isEmpty() && curves.isEmpty()) {
             return null;
         }
-        return missing.size() + " official prices of " + date + " missing: " + String.join(", ", missing)
-                + ". Update the quotes and save them as official in MDS (Batches, Official Prices), then start again";
+        List<String> missing = new ArrayList<>();
+        if (!quotes.isEmpty()) {
+            missing.add(quotes.size() + " official prices of " + date + " missing: " + String.join(", ", quotes));
+        }
+        if (!curves.isEmpty()) {
+            missing.add(curves.size() + " official curves of " + date + " missing: " + String.join(", ", curves));
+        }
+        return String.join("; ", missing)
+                + ". Update them and save them as official in MDS (Batches, Official Prices), then start again";
     }
 
     /**

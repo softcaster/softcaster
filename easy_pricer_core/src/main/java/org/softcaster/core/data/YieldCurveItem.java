@@ -61,7 +61,11 @@ public class YieldCurveItem implements Serializable {
     @Convert(converter = CurveNodeTypeConverter.class)
     @Column(name = "node_type")
     private CurveNodeType nodeType;
-            
+
+    // giorno a cui si riferisce il tasso, null = non noto
+    @Column(name = "price_date")
+    private java.time.LocalDate priceDate;
+
     public Integer getIdYieldCurveItem() {
         return idYieldCurveItem;
     }
@@ -175,6 +179,14 @@ public class YieldCurveItem implements Serializable {
      */
     public void setNodeType(CurveNodeType nodeType) {
         this.nodeType = nodeType;
+    }
+
+    public java.time.LocalDate getPriceDate() {
+        return priceDate;
+    }
+
+    public void setPriceDate(java.time.LocalDate priceDate) {
+        this.priceDate = priceDate;
     }
 
 }
