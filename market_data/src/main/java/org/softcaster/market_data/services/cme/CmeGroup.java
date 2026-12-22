@@ -41,6 +41,7 @@ import org.softcaster.market_data.core.interpreter.ProviderHelper;
 /*
 https://www.cmegroup.com/services/sofr-strip-rates/ 
 https://www.cmegroup.com/services/term-estr/
+https://www.simpletoolsforinvestors.eu/historicalgraph.php?bondid=7829&marketcode=MOT
  */
 public class CmeGroup implements MarketDataManager {
 
