@@ -16,6 +16,8 @@ import com.microsoft.playwright.options.WaitUntilState;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.text.ParseException;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -35,6 +37,7 @@ import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.MarketDataProviderException;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
+import static org.softcaster.market_data.core.enums.Market.OPTIONS;
 import static org.softcaster.market_data.core.enums.Market.RATES;
 import org.softcaster.market_data.core.interpreter.ProviderHelper;
 
@@ -49,6 +52,7 @@ public class CmeGroup implements MarketDataManager {
     private final String sofrUrl = "https://www.cmegroup.com/services/sofr-strip-rates/";
     private final String esterUrl = "https://www.cmegroup.com/services/term-estr/";
     private final String v2Url = "https://www.cmegroup.com/CmeWS/mvc/quotes/v2/";
+    private final String OFFICIAL_URL = "https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/Settlements/%s/%s?strategy=DEFAULT&tradeDate=%s";
     private final String optAtmUrl = "https://www.cmegroup.com/CmeWS/mvc/atm/strike-prices/";
     private String response = null;
     private final List<Node> rates = new ArrayList<>();
@@ -248,6 +252,34 @@ public class CmeGroup implements MarketDataManager {
         }
     }
 
+    private void parseResponseFutureOfficial(LocalDate referenceDate) {
+
+        if (response != null && !response.isEmpty()) {
+            ObjectMapper om = new ObjectMapper();
+            try {
+                OfficialRoot root = om.readValue(response, OfficialRoot.class);
+                for (Settlement settlement : root.settlements) {
+                    if (settlement.month.startsWith(rpm.get(0))) {
+                        double value = parseQuote(settlement.settle);
+                        Data data = new Data(value, value, referenceDate, null);
+                        currentQuote = new Node(rpm.get(1),
+                                null,
+                                null,//DaycountBasis.ACT_360,
+                                null,//Compounding.SIMPLE,
+                                null,//CurveNodeType.MONEY_MARKET,
+                                data);
+                        break;
+
+                    }
+                }
+            } catch (JsonProcessingException ex) {
+                LoggerMgr.logError(ex.getLocalizedMessage());
+            } catch (ParseException ex) {
+                LoggerMgr.logError(ex.getLocalizedMessage());
+            }
+        }
+    }
+
     private void parseResponseFuture() {
 
         if (response != null && !response.isEmpty()) {
@@ -282,6 +314,16 @@ public class CmeGroup implements MarketDataManager {
         }
     }
 
+    protected void parseResponseOfficial(Market market, LocalDate referenceDate) {
+        switch (market) {
+
+            case FUTURES ->
+                parseResponseFutureOfficial(referenceDate);
+            case RATES, OPTIONS, CURRENCIES, BONDS, EQUITIES, COMMODITIES ->
+                throw new MarketDataProviderException("Market not supported!");
+        }
+    }
+
     protected void parseResponse(Market market) {
         switch (market) {
             case OPTIONS ->
@@ -295,7 +337,7 @@ public class CmeGroup implements MarketDataManager {
         }
     }
 
-    public void connect(String url, Market market) throws MalformedURLException, IOException {
+    public void connect(String url, Market market, LocalDate referenceDate) throws MalformedURLException, IOException {
 
         try (Playwright playwright = Playwright.create(); // 1. Lancio del browser 
                  Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions()
@@ -317,13 +359,17 @@ public class CmeGroup implements MarketDataManager {
                     + "  return await response.text();"
                     + "}");
 
-            parseResponse(market);
+            if (referenceDate != null) {
+                parseResponseOfficial(market, referenceDate);
+            } else {
+                parseResponse(market);
+            }
         }
     }
 
     public List<Node> getTermSofrRates() {
         try {
-            connect(sofrUrl, RATES);
+            connect(sofrUrl, RATES, null);
             return rates;
         } catch (IOException ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());
@@ -337,7 +383,7 @@ public class CmeGroup implements MarketDataManager {
 
     public List<Node> getTermEsterRates() {
         try {
-            connect(esterUrl, RATES);
+            connect(esterUrl, RATES, null);
             return rates;
         } catch (IOException ex) {
             LoggerMgr.logError(ex.getLocalizedMessage());
@@ -414,10 +460,21 @@ public class CmeGroup implements MarketDataManager {
         return markets;
     }
 
+    private String getMarketSymbol(Market market) {
+        return switch (market) {
+            case OPTIONS ->
+                "OPT";
+            case FUTURES ->
+                "FUT";
+            default ->
+                "";
+        };
+    }
+
     @Override
-    public Node getQuote(String ticker, Market market) {
+    public Node getQuote(String ticker, Market market, LocalDate referenceDate) {
         try {
-            
+
             if (rpm == null) {
                 rpm = new ArrayList<>();
             }
@@ -425,7 +482,12 @@ public class CmeGroup implements MarketDataManager {
 
             String[] parsedSymbol = ticker.split("@");
             rpm.add(parsedSymbol[1]);
-            connect(v2Url + parsedSymbol[0], market);
+            rpm.add(parsedSymbol[2]);
+
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MM/dd/yyyy");
+            String formattedDate = referenceDate.format(formatter);
+            String url = OFFICIAL_URL.formatted(parsedSymbol[0], getMarketSymbol(market), formattedDate);
+            connect(url, market, referenceDate);
 
             return currentQuote;
         } catch (IOException ex) {
@@ -433,4 +495,25 @@ public class CmeGroup implements MarketDataManager {
             throw new MarketDataProviderException(ex.getLocalizedMessage());
         }
     }
+
+    @Override
+    public Node getQuote(String ticker, Market market) {
+        try {
+
+            if (rpm == null) {
+                rpm = new ArrayList<>();
+            }
+            rpm.clear();
+
+            String[] parsedSymbol = ticker.split("@");
+            rpm.add(parsedSymbol[1]);
+            connect(v2Url + parsedSymbol[0], market, null);
+
+            return currentQuote;
+        } catch (IOException ex) {
+            LoggerMgr.logError(ex.getLocalizedMessage());
+            throw new MarketDataProviderException(ex.getLocalizedMessage());
+        }
+    }
+
 }

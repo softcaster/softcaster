@@ -63,6 +63,7 @@ public class CurrPairPanel extends FndtAbstactPanel {
         lblHeader = new javax.swing.JLabel();
         fxScrollPane = new javax.swing.JScrollPane();
         fxTable = new ZebraTable();
+        checkOfficial = new javax.swing.JCheckBox();
 
         acNew.setIcon(new javax.swing.ImageIcon(getClass().getResource("/images/angular/draft_16dp.png"))); // NOI18N
         acNew.setText("New");
@@ -101,6 +102,9 @@ public class CurrPairPanel extends FndtAbstactPanel {
         fxScrollPane.setViewportView(fxTable);
 
         add(fxScrollPane, java.awt.BorderLayout.CENTER);
+
+        checkOfficial.setText("Official Quotes");
+        add(checkOfficial, java.awt.BorderLayout.PAGE_END);
     }// </editor-fold>//GEN-END:initComponents
 
 
@@ -108,6 +112,7 @@ public class CurrPairPanel extends FndtAbstactPanel {
     private javax.swing.JMenuItem acDel;
     private javax.swing.JMenuItem acMod;
     private javax.swing.JMenuItem acNew;
+    private javax.swing.JCheckBox checkOfficial;
     private javax.swing.JScrollPane fxScrollPane;
     private javax.swing.JTable fxTable;
     private javax.swing.JLabel lblHeader;

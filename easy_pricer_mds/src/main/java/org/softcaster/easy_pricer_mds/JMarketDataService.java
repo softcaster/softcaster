@@ -46,6 +46,7 @@ import org.softcaster.easy_pricer_mds.view.HomePanel;
 import org.softcaster.easy_pricer_mds.view.IssuerLinkPanel;
 import org.softcaster.easy_pricer_mds.view.MmFutPanel;
 import org.softcaster.easy_pricer_mds.view.OfficialPricePanel;
+import org.softcaster.easy_pricer_mds.view.SecurityImportPanel;
 import org.softcaster.easy_pricer_mds.view.SpreadedCurvePanel;
 import org.softcaster.easy_pricer_mds.view.VolatilityImportPanel;
 import org.softcaster.easy_pricer_mds.view.YieldCurveDefPanel;
@@ -210,6 +211,10 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case AC_DC_BCY_LINK -> {
                                 cl.show(mainPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
                                 currentCard = AppCard.AC_DC_BCY_LINK_CARD;
+                            }
+                            case BATCH_SEC_IMPORT -> {
+                                cl.show(mainPanel, AppCard.BATCH_SEC_IMPORT_CARD.name());
+                                currentCard = AppCard.BATCH_SEC_IMPORT_CARD;
                             }
                             case TP_CONVERTER -> {
                                 showTPConverter();
@@ -500,6 +505,8 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.ISSUER_CURVE_LINK_CARD, issuerLinkPanel);
         JPanel acDcBcyLinkPanel = new AcDcBcyLinkPanel(mDSFacade);
         cardMap.put(AppCard.AC_DC_BCY_LINK_CARD, acDcBcyLinkPanel);
+        JPanel securityImportPanel = new SecurityImportPanel(mDSFacade);
+        cardMap.put(AppCard.BATCH_SEC_IMPORT_CARD, securityImportPanel);
 
         // 2. Aggiunge al mainPanel assegnando un nome (la "Chiave" della Card)
         mainPanel.add(defaultPanel, AppCard.DEFAULT_CARD.name());
@@ -525,6 +532,7 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(bondFutOptPanel, AppCard.BOND_FUTURE_OPTION_CARD.name());
         mainPanel.add(issuerLinkPanel, AppCard.ISSUER_CURVE_LINK_CARD.name());
         mainPanel.add(acDcBcyLinkPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
+        mainPanel.add(securityImportPanel, AppCard.BATCH_SEC_IMPORT_CARD.name());
 
         // 3. Mostra la card iniziale
         CardLayout cl = (CardLayout) mainPanel.getLayout();

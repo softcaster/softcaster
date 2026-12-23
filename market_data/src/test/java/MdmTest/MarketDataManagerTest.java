@@ -56,7 +56,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
-        testMutuiIt();
+        testCmeGroupOfficial();
+        // testMutuiIt();
         // testEcb();
         // testBlueGammaOis();
         // providers();
@@ -163,6 +164,16 @@ public class MarketDataManagerTest implements CommandLineRunner {
         }
     }
 
+    private void testCmeGroupOfficial() {
+        MarketDataManager mdm = factory.getInstance("CmeGroup");
+        if (mdm != null) {
+            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            LocalDate referenceDate = LocalDate.parse("18/12/2026", formatter);
+            String tickerBd = "58@MAR@ZBZ6";
+            Node node = mdm.getQuote(tickerBd, Market.FUTURES,referenceDate);
+        }
+    }
+    
     private void testCmeGroup() {
         MarketDataManager mdm = factory.getInstance("CmeGroup");
         if (mdm != null) {

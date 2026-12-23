@@ -66,7 +66,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(futureIcon);
                     case INDEX_OPTION, FX_OPTION, COVERED_WARRANT, BOND_FUTURE_OPTION ->
                         setIcon(optionIcon);
-                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT, BATCH_OFFICIAL_PRICE ->
+                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT, BATCH_OFFICIAL_PRICE, BATCH_SEC_IMPORT ->
                         setIcon(batchIcon);
                     case ISSUER_CURVE_LINK, AC_DC_BCY_LINK ->
                         setIcon(linkIcon);

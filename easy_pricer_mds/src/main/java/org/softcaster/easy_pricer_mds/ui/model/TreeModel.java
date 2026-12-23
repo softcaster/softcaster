@@ -65,9 +65,10 @@ public class TreeModel {
         // Batches
         DefaultMutableTreeNode batches = new DefaultMutableTreeNode("Batches");
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("ZSpreads Update", AppTreeItem.BATCH_ZSPREAD)));
-        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Vol. File Import", AppTreeItem.BATCH_VOL_IMPORT)));
-        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Volatilities", AppTreeItem.BATCH_VOLATILITY)));
-        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Official Prices", AppTreeItem.BATCH_OFFICIAL_PRICE)));
+        //batches.add(new DefaultMutableTreeNode(new FndtNode<>("Vol. File Import", AppTreeItem.BATCH_VOL_IMPORT)));
+        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Securities Quotes Import", AppTreeItem.BATCH_SEC_IMPORT)));
+        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Volatilities Update", AppTreeItem.BATCH_VOLATILITY)));
+        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Official Quotes", AppTreeItem.BATCH_OFFICIAL_PRICE)));
         root.add(batches);
 
         // Links
