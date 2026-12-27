@@ -5,8 +5,10 @@
 package org.softcaster.market_data.services.Tmx;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.market_data.core.MarketDataManager;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
@@ -24,6 +26,16 @@ public class Tmx implements MarketDataManager {
         try {
             return client.getQuote(ticker, market);
         } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    @Override
+    public Node getQuote(String ticker, Market market, LocalDate referenceDate) {
+        try {
+            return client.getQuote(ticker, market, referenceDate);
+        } catch (IOException ex) {
+            LoggerMgr.logError(ex.getLocalizedMessage());
             return null;
         }
     }

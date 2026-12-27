@@ -27,6 +27,10 @@ public class PricingResponse implements Serializable {
     public Double presentValue = null;
     public Double yieldToMaturityPV = null;
     public Double dv01 = null;
+    // curva usata per theoreticalPrice (indicata o collegata al titolo)
+    public String discountCurve = null;
+    // prezzo indicato - teorico: > 0 titolo caro, < 0 a buon mercato
+    public Double priceDifference = null;
     // floating rate bond
     public Double discountMargin = null;
     public Double shortBondYield = null;

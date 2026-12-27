@@ -18,7 +18,7 @@ export function GenericPricingView<TMaster extends { code: string }>({
 }: GenericPricingViewProps<TMaster>) {
 
     const {
-        masterDataList, request, results, setRequest
+        masterDataList, discountCurveList, request, results, setRequest
     } = usePricingView(fetchMasterData);
 
     const selectedRecord = masterDataList.find(m => m.code === request.isin);
@@ -29,6 +29,7 @@ export function GenericPricingView<TMaster extends { code: string }>({
             <div className="p-3 border-bottom-1 surface-border">
                 <FormComponent
                     masterDataList={masterDataList}
+                    discountCurveList={discountCurveList}
                     data={request}         // Passiamo l'oggetto di input
                     results={results}      // Passiamo l'oggetto di output (read-only)
                     onChange={setRequest}  // La funzione per aggiornare lo stato   

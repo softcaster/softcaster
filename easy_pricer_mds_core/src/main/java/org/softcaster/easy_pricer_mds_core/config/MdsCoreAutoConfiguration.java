@@ -125,8 +125,11 @@ public class MdsCoreAutoConfiguration {
             SecurityMasterDataDAO smdDAO,
             XRBPricer xrbPricer,
             FRBPricer frbPricer,
-            FltSecurityMasterDataHelper fltHelper) {
-        return new CashFlowInstrumentCalculator(smdDAO, xrbPricer, frbPricer, fltHelper);
+            FltSecurityMasterDataHelper fltHelper,
+            MarketDataService marketDataService,
+            AcDcBcyLinkDAO acDcBcyLinkDAO) {
+        return new CashFlowInstrumentCalculator(smdDAO, xrbPricer, frbPricer, fltHelper,
+                marketDataService, acDcBcyLinkDAO);
     }
 
     @Bean(name = "YieldCurveBuilder")

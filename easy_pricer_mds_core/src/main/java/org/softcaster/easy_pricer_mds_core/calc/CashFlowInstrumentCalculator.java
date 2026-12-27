@@ -8,11 +8,16 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.softcaster.core.data.AcDcBcyLinkDAO;
 import org.softcaster.core.data.FltSecurityMasterData;
 import org.softcaster.core.data.MasterData;
 import org.softcaster.core.data.SecurityMasterData;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.easy_pricer_mds_core.Calendar;
+import org.softcaster.easy_pricer_mds_core.MarketDataNotFoundException;
+import org.softcaster.easy_pricer_mds_core.MarketDataService;
 import org.softcaster.easy_pricer_mds_core.dto.PricingRequest;
 import org.softcaster.easy_pricer_mds_core.dto.PricingResponse;
 import org.softcaster.easy_pricer_mds_core.helpers.FltSecurityMasterDataHelper;
@@ -27,6 +32,7 @@ import org.softcaster.engine.dto.FRBResult;
 import org.softcaster.engine.dto.FloatingCouponSpec;
 import org.softcaster.engine.dto.XRBInput;
 import org.softcaster.engine.dto.XRBResult;
+import org.softcaster.engine.enums.CurveRole;
 import org.softcaster.engine.enums.YieldConvention;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +51,8 @@ import org.springframework.stereotype.Service;
 @Service("cashFlowInstrumentCalculator")
 public class CashFlowInstrumentCalculator {
 
+    private static final Logger log = LoggerFactory.getLogger(CashFlowInstrumentCalculator.class);
+
     /**
      * Valore di 1 basis point nell'unita' in cui sono espressi i yield. 0.01 se
      * il yield e' in percentuale (4.25), 0.0001 se e' in decimale (0.0425).
@@ -56,15 +64,22 @@ public class CashFlowInstrumentCalculator {
     private final XRBPricer xrbPricer;
     private final FRBPricer frbPricer;
     private final FltSecurityMasterDataHelper fltHelper;
+    // prezzo teorico: curva di sconto del titolo
+    private final MarketDataService marketDataService;
+    private final AcDcBcyLinkDAO acDcBcyLinkDAO;
 
     public CashFlowInstrumentCalculator(SecurityMasterDataDAO smdDAO,
             XRBPricer xrbPricer,
             FRBPricer frbPricer,
-            FltSecurityMasterDataHelper fltHelper) {
+            FltSecurityMasterDataHelper fltHelper,
+            MarketDataService marketDataService,
+            AcDcBcyLinkDAO acDcBcyLinkDAO) {
         this.smdDAO = Objects.requireNonNull(smdDAO);
         this.xrbPricer = Objects.requireNonNull(xrbPricer);
         this.frbPricer = Objects.requireNonNull(frbPricer);
         this.fltHelper = Objects.requireNonNull(fltHelper);
+        this.marketDataService = Objects.requireNonNull(marketDataService);
+        this.acDcBcyLinkDAO = Objects.requireNonNull(acDcBcyLinkDAO);
     }
 
     // ------------------------------------------------------------------------
@@ -170,7 +185,8 @@ public class CashFlowInstrumentCalculator {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(request.referenceDate, "referenceDate");
         Objects.requireNonNull(request.referencePrice, "referencePrice");
-        XRBInput input = getXRBInput(request.isin, request.referenceDate, request.referencePrice,
+        SecurityMasterData smd = loadSecurity(request.isin);
+        XRBInput input = getXRBInput(request.referenceDate, request.referencePrice, smd,
                 request.yieldConvention);
         XRBResult result = fixedIncomeValuation(input);
         CashFlowAnalytics a = result.analytics();
@@ -181,10 +197,59 @@ public class CashFlowInstrumentCalculator {
         response.dv01 = a.dv01();
         response.modifiedDuration = a.modifiedDuration();
         response.yieldToMaturity = a.yield();
+        addTheoreticalPrice(request, smd, response);
         // Restano null (non calcolati per un fixed rate bond):
         // macaulayDuration, discountMargin, marginDuration, presentValue,
         // shortBondYield, yieldToMaturityPV.
         return response;
+    }
+
+    /**
+     * Prezzo secco dai flussi scontati sulla curva indicata (yieldCurve) o, se
+     * vuota, su quella DISCOUNT collegata al titolo, la stessa del MtM. Con la
+     * curva collegata mancante o non disponibile il resto della valutazione
+     * vale comunque e il prezzo teorico resta null; una curva indicata e non
+     * utilizzabile e' invece un errore. Non calcolato per i titoli a tasso
+     * variabile, come nel MtM.
+     */
+    private void addTheoreticalPrice(PricingRequest request, SecurityMasterData smd, PricingResponse response) {
+        if (smd instanceof FltSecurityMasterData) {
+            return;
+        }
+        if (request.yieldCurve != null && !request.yieldCurve.isBlank()) {
+            setTheoreticalPrice(request, smd, request.yieldCurve, response);
+            return;
+        }
+        try {
+            String linked = acDcBcyLinkDAO.findCurveCode(smd, CurveRole.DISCOUNT).orElse(null);
+            if (linked != null) {
+                setTheoreticalPrice(request, smd, linked, response);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Theoretical price of {} not calculated: {}", smd.getCode(), e.getMessage());
+        }
+    }
+
+    private void setTheoreticalPrice(PricingRequest request, SecurityMasterData smd, String curveCode,
+            PricingResponse response) {
+        DiscountCurve curve;
+        try {
+            curve = marketDataService.getDiscountCurve(curveCode);
+        } catch (MarketDataNotFoundException e) {
+            throw new NoSuchElementException(e.getMessage());
+        }
+        LocalDate valuationDate = valuationDate(smd, request.referenceDate);
+        if (curve.getValuationDate().isAfter(valuationDate)) {
+            throw new IllegalArgumentException("Curve " + curveCode + " is dated " + curve.getValuationDate()
+                    + ", after the settlement date " + valuationDate);
+        }
+        double price = calculatePrice(smd, request.referenceDate, curve);
+        if (!Double.isFinite(price)) {
+            throw new IllegalArgumentException("No theoretical price of " + smd.getCode() + " on curve " + curveCode);
+        }
+        response.discountCurve = curveCode;
+        response.theoreticalPrice = price;
+        response.priceDifference = request.referencePrice - price;
     }
 
     // ------------------------------------------------------------------------

@@ -24,6 +24,7 @@ public class PricingRequest implements Serializable {
     public LocalDate referenceDate = null;
 
     // -- bond
+    // curva di sconto del prezzo teorico; vuota = quella collegata al titolo
     public String yieldCurve = "";
     public boolean fullCalc = false;
     public Double referenceRate = null; // valido per FRB

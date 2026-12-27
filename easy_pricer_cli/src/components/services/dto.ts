@@ -9,7 +9,7 @@ export interface PricingRequest {
     referencePrice?: number;   // bond: prezzo secco; bond future: prezzo quotato; FX future: spot
     referenceDate: Date;       // inviata come "yyyy-MM-dd"
     // bond
-    yieldCurve?: string;
+    yieldCurve?: string;       // curva di sconto del prezzo teorico; vuota = quella collegata al titolo
     fullCalc?: boolean;
     referenceRate?: number;    // floating rate bond
     // forward / future
@@ -43,6 +43,8 @@ export interface PricingResponse {
     presentValue?: number;
     yieldToMaturityPV?: number;
     dv01?: number;
+    discountCurve?: string;    // curva usata per theoreticalPrice
+    priceDifference?: number;  // prezzo indicato - teorico: > 0 titolo caro, < 0 a buon mercato
     discountMargin?: number;
     shortBondYield?: number;
     marginDuration?: number;
@@ -324,6 +326,15 @@ export interface YieldCurveDto {
     code: string;
     description: string;
     source?: string;    // tassi in uso: "Official 2026-12-18" o "Buffer"
+}
+
+// Curva di sconto: yield curve o spread curve (es. ITA_SPREADED, con la valuta e la fonte della curva base)
+export interface DiscountCurveDto {
+    code: string;
+    description: string | null;
+    kind: 'YIELD' | 'SPREAD';
+    currency: string | null;
+    source?: string;
 }
 
 // Prezzo proposto dalle finestre di pricing: ufficiale del giorno, altrimenti buffer

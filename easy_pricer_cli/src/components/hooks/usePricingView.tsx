@@ -1,14 +1,17 @@
 // src/hooks/usePricingView.ts
 import { useState, useEffect } from 'react';
-import type { PricingRequest, PricingResponse } from '../services/dto';
+import axios from 'axios';
+import type { DiscountCurveDto, PricingRequest, PricingResponse } from '../services/dto';
 import { DEFAULT_BOND_PRICING_REQUEST, DEFAULT_PRICING_RESPONSE } from '../services/dto';
 import { useActions } from '../../context/ActionContext';
 import { calculateBondPricing } from '../services/dto';
+import { fetchDiscountCurveDto } from '../services/services';
 
 export function usePricingView<TMaster>(
     fetchMasterData: () => Promise<TMaster[]>
 ) {
     const [masterDataList, setMasterDataList] = useState<TMaster[]>([]);
+    const [discountCurveList, setDiscountCurveList] = useState<DiscountCurveDto[]>([]);
     const [request, setRequest] = useState<PricingRequest>(DEFAULT_BOND_PRICING_REQUEST);
     const [results, setResults] = useState<PricingResponse>(DEFAULT_PRICING_RESPONSE);
     const { setAction } = useActions();
@@ -28,6 +31,14 @@ export function usePricingView<TMaster>(
             });
         } catch (err) {
             console.error("Errore calcolo:", err);
+            // es. curva scelta non disponibile: i risultati del calcolo precedente non valgono
+            setResults(DEFAULT_PRICING_RESPONSE);
+            showToast({
+                severity: 'error',
+                summary: 'Pricing failed',
+                detail: (axios.isAxiosError(err) && err.response?.data?.Error) || `${request.isin} not calculated`,
+                life: 6000
+            });
         }
     };
 
@@ -42,16 +53,18 @@ export function usePricingView<TMaster>(
 
     const loadAll = async () => {
         try {
-            const [mats] = await Promise.all([
+            const [mats, curves] = await Promise.all([
                 fetchMasterData(),
+                fetchDiscountCurveDto()
             ]);
             setMasterDataList(mats);
+            setDiscountCurveList(curves);
         } catch (err) { console.error(err); }
     };
 
     useEffect(() => { loadAll(); }, []);
 
     return {
-        masterDataList, request, setRequest, results
+        masterDataList, discountCurveList, request, setRequest, results
     };
 }

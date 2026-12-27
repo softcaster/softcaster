@@ -8,7 +8,7 @@ import type {
 } from '../data/schema'
 import type {
     FinancialTxnDto, PositionProspectDto, AccountDetailsBalanceDto, YieldCurveDto, GenericMasterDataDto,
-    SecurityMasterDataDto, QuoteInUseDto
+    SecurityMasterDataDto, QuoteInUseDto, DiscountCurveDto
 } from '../services/dto';
 
 import type {
@@ -1382,6 +1382,15 @@ export const fetchYieldCurveDto = async (): Promise<YieldCurveDto[]> => {
         return await apiRequest<YieldCurveDto[]>('/yield_curve/r02', 'GET');
     } catch (error) {
         console.error('Failed to fetch yield_curve:', error);
+        return [];
+    }
+};
+
+export const fetchDiscountCurveDto = async (): Promise<DiscountCurveDto[]> => {
+    try {
+        return await apiRequest<DiscountCurveDto[]>('/discount_curve/r01', 'GET');
+    } catch (error) {
+        console.error('Failed to fetch discount_curve:', error);
         return [];
     }
 };

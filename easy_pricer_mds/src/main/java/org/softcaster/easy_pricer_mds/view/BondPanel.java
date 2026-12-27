@@ -322,7 +322,7 @@ public class BondPanel extends FndtAbstactPanel {
                         bondBean.getInstrumentQuote().getProvider()));
             }
         }
-        
+
         // Ricava i prezzi da provider
         MarketDataProviderService providerService = mDSFacade.getProviderService();
         Map<String, Node> nodes = providerService.getSpotPrices(tokens, Market.BONDS,
@@ -363,4 +363,11 @@ public class BondPanel extends FndtAbstactPanel {
 
         ftm.setData(bondBeanList);
     }
+
+    @Override
+    public void reloadAction() {
+        BondTableModel model = (BondTableModel) bondTable.getModel();
+        refreshModelFromDb(model);
+    }
+
 }
