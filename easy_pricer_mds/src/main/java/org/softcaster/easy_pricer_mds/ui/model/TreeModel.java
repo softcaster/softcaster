@@ -50,17 +50,18 @@ public class TreeModel {
         instruments.add(derivatives);
         root.add(instruments);
 
-        // YC
-        DefaultMutableTreeNode discountCurve = new DefaultMutableTreeNode("Discount Curves");
+        // Curve e indici di riferimento
+        DefaultMutableTreeNode ratesAndCurves = new DefaultMutableTreeNode("Rates and Curves");
         DefaultMutableTreeNode ycurves = new DefaultMutableTreeNode("Yield Curves");
         ycurves.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.YC_UPDATE)));
         ycurves.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.YC_DEFINE)));
-        discountCurve.add(ycurves);
+        ratesAndCurves.add(ycurves);
         DefaultMutableTreeNode scurves = new DefaultMutableTreeNode("Spreaded Curves");
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.SC_UPDATE)));
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.SC_DEFINE)));
-        discountCurve.add(scurves);
-        root.add(discountCurve);
+        ratesAndCurves.add(scurves);
+        ratesAndCurves.add(new DefaultMutableTreeNode(new FndtNode<>("Reference Indexes", AppTreeItem.REF_INDEX)));
+        root.add(ratesAndCurves);
 
         // Batches
         DefaultMutableTreeNode batches = new DefaultMutableTreeNode("Batches");

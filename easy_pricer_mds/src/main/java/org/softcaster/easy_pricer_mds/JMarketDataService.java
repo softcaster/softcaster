@@ -46,6 +46,7 @@ import org.softcaster.easy_pricer_mds.view.HomePanel;
 import org.softcaster.easy_pricer_mds.view.IssuerLinkPanel;
 import org.softcaster.easy_pricer_mds.view.MmFutPanel;
 import org.softcaster.easy_pricer_mds.view.OfficialPricePanel;
+import org.softcaster.easy_pricer_mds.view.RefIndexPanel;
 import org.softcaster.easy_pricer_mds.view.SecurityImportPanel;
 import org.softcaster.easy_pricer_mds.view.SpreadedCurvePanel;
 import org.softcaster.easy_pricer_mds.view.VolatilityImportPanel;
@@ -163,6 +164,10 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case SC_UPDATE -> {
                                 cl.show(mainPanel, AppCard.SC_UPDATE_CARD.name());
                                 currentCard = AppCard.SC_UPDATE_CARD;
+                            }
+                            case REF_INDEX -> {
+                                cl.show(mainPanel, AppCard.REF_INDEX_CARD.name());
+                                currentCard = AppCard.REF_INDEX_CARD;
                             }
                             case FX_OPTION -> {
                                 cl.show(mainPanel, AppCard.FX_OPTION_CARD.name());
@@ -473,6 +478,8 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.YC_UPDATE_CARD, ycUpdatePanel);
         JPanel scUpdatePanel = new SpreadedCurvePanel(mDSFacade);
         cardMap.put(AppCard.SC_UPDATE_CARD, scUpdatePanel);
+        JPanel refIndexPanel = new RefIndexPanel(mDSFacade);
+        cardMap.put(AppCard.REF_INDEX_CARD, refIndexPanel);
         JPanel fxOptPanel = new FxOptPanel(mDSFacade);
         cardMap.put(AppCard.FX_OPTION_CARD, fxOptPanel);
         JPanel zspreadPanel = new ZspreadUpdatePanel(mDSFacade);
@@ -520,6 +527,7 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(ycPanel, AppCard.YC_DEFINE_CARD.name());
         mainPanel.add(ycUpdatePanel, AppCard.YC_UPDATE_CARD.name());
         mainPanel.add(scUpdatePanel, AppCard.SC_UPDATE_CARD.name());
+        mainPanel.add(refIndexPanel, AppCard.REF_INDEX_CARD.name());
         mainPanel.add(fxOptPanel, AppCard.FX_OPTION_CARD.name());
         mainPanel.add(zspreadPanel, AppCard.BATCH_ZSPREAD_CARD.name());
         mainPanel.add(volatilityPanel, AppCard.BATCH_VOLATILITY_CARD.name());

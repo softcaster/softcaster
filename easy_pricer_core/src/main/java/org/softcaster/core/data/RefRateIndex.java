@@ -47,8 +47,8 @@ public class RefRateIndex implements Serializable {
     @Column(name = "tenor")
     private Tenor tenor;
 
-    // Serie storica dei fixing (market_quote, tasso in decimale), caricata dalla
-    // procedura di import esterna come le altre quotazioni
+    // Serie storica dei fixing (market_quote, tasso in decimale), caricata da
+    // Market Data Service (Reference Indexes)
     @Column(name = "market_quote_definition_id", nullable = false)
     private Integer marketQuoteDefinitionId;
 

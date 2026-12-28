@@ -146,6 +146,28 @@ public class MarketDataProviderService {
         return n.offset() != null && n.offset().step() == 1
                 && n.offset().offsetType() == org.softcaster.engine.enums.OffsetType.DAYS;
     }
+
+    /**
+     * Provider con i fixing di un indice (ref_rate_index), null se nessuno.
+     */
+    public String getFixingProvider(String indexCode, org.softcaster.engine.enums.Tenor tenor) {
+        for (String provider : factory.gerProviders()) {
+            if (factory.getInstance(provider).hasFixings(indexCode, tenor)) {
+                return provider;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ultimi fixing di un indice dal suo provider, per giorno, in decimale;
+     * vuoto se nessun provider ha l'indice.
+     */
+    public Map<java.time.LocalDate, java.math.BigDecimal> getFixings(String indexCode, org.softcaster.engine.enums.Tenor tenor) {
+        String provider = getFixingProvider(indexCode, tenor);
+        return provider == null ? Map.of() : factory.getInstance(provider).getFixings(indexCode, tenor);
+    }
+
     public List<String> getProviders() {
         return factory.gerProviders();
     }

@@ -44,6 +44,14 @@ public class MarketQuoteDAO {
         return repository.findByMarketQuoteDefinitionAndBusinessDate(marketQuoteDefinitionId, businessDate);
     }
 
+    /**
+     * Tutte le quotazioni di una serie.
+     */
+    @Transactional(readOnly = true)
+    public List<MarketQuote> findQuotes(Integer marketQuoteDefinitionId) {
+        return repository.findByMarketQuoteDefinition(marketQuoteDefinitionId);
+    }
+
     @Transactional(readOnly = true)
     public MarketQuote findByMarketQuoteIdAndBusinessDate(Integer marketQuoteId, LocalDate businessDate) {
         return repository.findByMarketQuoteIdAndBusinessDate(marketQuoteId, businessDate);

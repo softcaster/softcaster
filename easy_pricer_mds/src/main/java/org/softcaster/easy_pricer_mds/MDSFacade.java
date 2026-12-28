@@ -20,9 +20,12 @@ import org.softcaster.core.data.InstrumentQuoteDAO;
 import org.softcaster.core.data.OfficialQuoteDAO;
 import org.softcaster.core.data.OfficialYieldCurveItemDAO;
 import org.softcaster.core.data.IssuerDAO;
+import org.softcaster.core.data.MarketQuoteDAO;
+import org.softcaster.core.data.MarketQuoteDefinitionDAO;
 import org.softcaster.core.data.MmFutureMasterDataDAO;
 import org.softcaster.core.data.FutureOptionMasterDataDAO;
 import org.softcaster.core.data.PositionMasterDataDAO;
+import org.softcaster.core.data.RefRateIndexDAO;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.core.data.SettlementTypeDAO;
 import org.softcaster.core.data.SpreadCurveEntityDAO;
@@ -56,6 +59,13 @@ public class MDSFacade {
 
     @Autowired
     private OfficialQuoteDAO officialQuoteDAO;
+
+    @Autowired
+    private RefRateIndexDAO refRateIndexDAO;
+    @Autowired
+    private MarketQuoteDAO marketQuoteDAO;
+    @Autowired
+    private MarketQuoteDefinitionDAO marketQuoteDefinitionDAO;
 
     @Autowired
     private OfficialYieldCurveItemDAO officialYieldCurveItemDAO;
@@ -237,6 +247,18 @@ public class MDSFacade {
 
     public OfficialQuoteDAO getOfficialQuoteDAO() {
         return officialQuoteDAO;
+    }
+
+    public RefRateIndexDAO getRefRateIndexDAO() {
+        return refRateIndexDAO;
+    }
+
+    public MarketQuoteDAO getMarketQuoteDAO() {
+        return marketQuoteDAO;
+    }
+
+    public MarketQuoteDefinitionDAO getMarketQuoteDefinitionDAO() {
+        return marketQuoteDefinitionDAO;
     }
 
     public OfficialYieldCurveItemDAO getOfficialYieldCurveItemDAO() {

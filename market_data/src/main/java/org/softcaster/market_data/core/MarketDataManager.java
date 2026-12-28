@@ -1,7 +1,10 @@
 package org.softcaster.market_data.core;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import org.softcaster.engine.enums.Tenor;
 import org.softcaster.market_data.core.enums.Market;
 
 public interface MarketDataManager {
@@ -34,6 +37,24 @@ public interface MarketDataManager {
      */
     default List<Node> getRates(String curveId, LocalDate referenceDate) {
         return getRates(curveId);
+    }
+
+    /**
+     * Il provider ha i fixing di questo indice.
+     *
+     * @param indexCode codice dell'indice (ref_rate_index.code), es. EURIBOR
+     * @param tenor     scadenza dell'indice
+     */
+    default boolean hasFixings(String indexCode, Tenor tenor) {
+        return false;
+    }
+
+    /**
+     * Ultimi fixing pubblicati di un indice, per giorno, in decimale (0.0317 =
+     * 3.17%); vuoto se il provider non li ha.
+     */
+    default Map<LocalDate, BigDecimal> getFixings(String indexCode, Tenor tenor) {
+        return Map.of();
     }
 
     String getMarketDataServiceId();

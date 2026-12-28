@@ -23,6 +23,7 @@ import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.CurveNodeType;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.OffsetType;
+import org.softcaster.engine.enums.Tenor;
 import org.softcaster.market_data.core.Data;
 import org.softcaster.market_data.core.Node;
 
@@ -75,6 +76,36 @@ public class EuriborScraper {
         }
 
         return rates;
+    }
+
+    /**
+     * Pagina della scadenza, null se non gestita.
+     */
+    static String getRequest(Tenor tenor) {
+        if (tenor == null) {
+            return null;
+        }
+        return switch (tenor) {
+            case W1 ->
+                ONE_WEEK;
+            case M1 ->
+                ONE_MONTH;
+            case M3 ->
+                THREE_MONTHS;
+            case M6 ->
+                SIX_MONTH;
+            default ->
+                null;
+        };
+    }
+
+    /**
+     * Ultimi fixing della scadenza, in decimale.
+     */
+    public Map<LocalDate, BigDecimal> getFixings(Tenor tenor) throws IOException {
+        Map<LocalDate, BigDecimal> fixings = new LinkedHashMap<>();
+        fetchCurrentRates(getRequest(tenor)).forEach((date, rate) -> fixings.put(date, rate.movePointLeft(2)));
+        return fixings;
     }
 
     private String getSymbol(String request) {
