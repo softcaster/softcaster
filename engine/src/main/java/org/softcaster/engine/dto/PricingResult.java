@@ -6,7 +6,7 @@ package org.softcaster.engine.dto;
 
 import java.time.LocalDate;
 
-public sealed interface PricingResult permits CashFlowResult, ForwardResult, OptionResult, AccumulatorResult {
+public sealed interface PricingResult permits CashFlowResult, ForwardResult, OptionResult, AccumulatorResult, SwapResult {
 
     String instrumentId();
 

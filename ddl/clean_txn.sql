@@ -20,6 +20,7 @@ delete from instrument_valuation;
 --                     (-> flt_loan_master_data), spese, piano delle rate
 --   accumulator (FXA, CMA): master_data -> accumulator_master_data, fixing
 --   opzioni OTC (OFX, OCM): master_data -> otc_option_master_data -> foglia
+--   swap (IRS): master_data -> cash_flow_master_data -> irs_master_data, flussi
 -- ----------------------------------------------------------------------------
 begin;
 -- otc_md vive fino al commit: la transazione racchiude tutta la pulizia OTC
@@ -27,7 +28,7 @@ create temp table otc_md on commit drop as
 select md.id_master_data
 from master_data md
 join asset_class ac on ac.id_asset_class = md.asset_class
-where ac.code in ('XRM', 'FRM', 'FXA', 'CMA', 'OFX', 'OCM');
+where ac.code in ('XRM', 'FRM', 'FXA', 'CMA', 'OFX', 'OCM', 'IRS');
 
 -- quotazioni e regole broker (di norma assenti per gli OTC)
 delete from official_instrument_quote where master_data in (select id_master_data from otc_md);
@@ -40,6 +41,7 @@ delete from cash_flow_reset where master_data in (select id_master_data from otc
 delete from cash_flow_item where master_data in (select id_master_data from otc_md);
 delete from flt_loan_master_data where id_master_data in (select id_master_data from otc_md);
 delete from loan_master_data where id_master_data in (select id_master_data from otc_md);
+delete from irs_master_data where id_master_data in (select id_master_data from otc_md);
 delete from cash_flow_master_data where id_master_data in (select id_master_data from otc_md);
 
 -- accumulator: calendario dei fixing, foglia

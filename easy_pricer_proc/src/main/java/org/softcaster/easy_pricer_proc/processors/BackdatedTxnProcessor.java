@@ -4,6 +4,9 @@
  */
 package org.softcaster.easy_pricer_proc.processors;
 
+import org.softcaster.engine.enums.TxnOrigin;
+import org.softcaster.core.data.IrsMasterData;
+import org.hibernate.Hibernate;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -65,6 +68,7 @@ public class BackdatedTxnProcessor {
             generateSettlementEvent(txn, positionDetailId, events);
             // Eventuali cedole antergate
             generateCouponEvents(officialDate, lastOfficialDate, txn, positionDetailId, events);
+            generateSwapPayments(lastOfficialDate, txn, positionDetailId, events);
             // Ultimo rateo
             generateAccrualEvents(officialDate, txn, positionDetailId, events);
         } catch (Exception e) {
@@ -173,6 +177,37 @@ public class BackdatedTxnProcessor {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Swap retrodatato (di solito il nuovo deal di un amend): i pagamenti in
+     * (regolamento, lastOfficialDate], come IrsScheduler nella chiusura. Lo
+     * storno e' di LoanLifeCycleEvents.reversalEvents.
+     */
+    private void generateSwapPayments(LocalDate lastOfficialDate, FinancialTxn txn, Integer positionDetailId, List<AccountingEvent> events) {
+        if (!(Hibernate.unproxy(txn.getMasterData()) instanceof IrsMasterData irs) || txn.getTxnOrigin() == TxnOrigin.EOD) {
+            return;
+        }
+        double contracts = signedNominal(txn);
+        for (CashFlowItem item : irs.paymentsIn(txn.getSettlement().toLocalDate(), lastOfficialDate)) {
+            AccountingEventAccruals event = new AccountingEventAccruals();
+            event.setSourceId(positionDetailId);
+            event.setEventStatus(AccountingEventStatus.NEW);
+            event.setEventType(EventType.COUPON);
+            event.setSourceType(EventSourceType.INSTRUMENT);
+            event.setEventKey(irs.getCode() + " [" + positionDetailId + "] [" + EventType.COUPON.getCode() + "]"
+                    + item.getPaymentDate() + " " + item.getLegType().getCode() + " txn " + txn.getIdFinancialTxn());
+            event.setCreatedAt(LocalDateTime.now());
+            event.setPositionDetail(positionDetailId);
+            event.setGeneratedBy(irs.getIdMasterData());
+            event.setGeneratedRef(irs.getCode());
+            event.setAccrualAmount(irs.buyerAmount(item) * contracts);
+            event.setAccountingNominal(contracts);
+            event.setCouponRate(irs.interestRate(item.getLegType()));
+            event.setDaycount(irs.daycount(item.getLegType()));
+            event.setDays((int) ChronoUnit.DAYS.between(item.getStartDate().toLocalDate(), item.getEnddate().toLocalDate()));
+            events.add(event);
         }
     }
 

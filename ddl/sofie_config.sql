@@ -293,6 +293,7 @@ INSERT INTO public.asset_class (id_asset_class, super_class, code, description) 
 INSERT INTO public.asset_class (id_asset_class, super_class, code, description) VALUES (23, 4, 'IXF', 'Index Future');
 INSERT INTO public.asset_class (id_asset_class, super_class, code, description) VALUES (24, 4, 'IXO', 'Index Option');
 INSERT INTO public.asset_class (id_asset_class, super_class, code, description) VALUES (25, 4, 'CWT', 'Covered Warrant');
+INSERT INTO public.asset_class (id_asset_class, super_class, code, description) VALUES (26, 4, 'IRS', 'Interest Rate Swap');
 
 
 --
@@ -931,7 +932,7 @@ INSERT INTO public.position_master_data (id_position, currency, code, descriptio
 -- Data for Name: system_business_calendar; Type: TABLE DATA; Schema: public; Owner: -
 --
 
-INSERT INTO public.system_business_calendar (sbc_id, description, calendar, status, official_date, next_business_date, version, updated_at, currency, last_official_date) VALUES (1, 'SO.FI.E Buiness Calendar', 1, 1, '2026-12-04', NULL, 15, '2026-11-08 16:36:02.377716', 1, '2026-12-04');
+INSERT INTO public.system_business_calendar (sbc_id, description, calendar, status, official_date, next_business_date, version, updated_at, currency, last_official_date) VALUES (1, 'SO.FI.E Buiness Calendar', 1, 1, '2026-12-24', NULL, 15, '2026-11-08 16:36:02.377716', 1, '2026-12-24');
 
 
 --
@@ -945,7 +946,7 @@ SELECT pg_catalog.setval('public.account_mapping_s', 120, true);
 -- Name: asset_class_s; Type: SEQUENCE SET; Schema: public; Owner: -
 --
 
-SELECT pg_catalog.setval('public.asset_class_s', 25, true);
+SELECT pg_catalog.setval('public.asset_class_s', 26, true);
 
 
 --

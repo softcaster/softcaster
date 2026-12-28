@@ -121,6 +121,9 @@ BEGIN
     DELETE FROM loan_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
     GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  loan_master_data: %', v_rows;
 
+    DELETE FROM irs_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
+    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  irs_master_data: %', v_rows;
+
     DELETE FROM cash_flow_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
     GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  cash_flow_master_data: %', v_rows;
 

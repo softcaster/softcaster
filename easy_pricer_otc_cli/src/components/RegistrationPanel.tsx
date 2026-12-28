@@ -47,7 +47,7 @@ export const RegistrationPanel = ({ value, onChange, sideHint, readOnly = false 
                 <Dropdown value={value.positionMdId} options={positions.map(option)} disabled={readOnly} filter placeholder="Position"
                     onChange={(e) => onChange({ ...value, positionMdId: e.value })} />
             </Field>
-            <Field label="Trade date" col={3} hint="Empty = official date (accumulators) or disbursement (loans)">
+            <Field label="Trade date" col={3} hint="Empty = official date (accumulators, swaps) or disbursement (loans)">
                 <Calendar value={value.tradeDate} disabled={readOnly} onChange={(e) => onChange({ ...value, tradeDate: e.value ?? null })}
                     dateFormat="dd/mm/yy" showIcon showButtonBar />
             </Field>

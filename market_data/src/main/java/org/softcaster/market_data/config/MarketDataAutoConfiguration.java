@@ -18,6 +18,7 @@ import org.softcaster.market_data.services.Divvy.Divvy;
 import org.softcaster.market_data.services.FedInvest.FedInvest;
 import org.softcaster.market_data.services.Ecb.Ecb;
 import org.softcaster.market_data.services.Eurext.Eurex;
+import org.softcaster.market_data.services.Euribor.Euribor;
 import org.softcaster.market_data.services.JPX.JapanExchangeGroup;
 import org.softcaster.market_data.services.MutuiIt.MutuiIt;
 import org.softcaster.market_data.services.Tmx.Tmx;
@@ -141,5 +142,11 @@ public class MarketDataAutoConfiguration {
     public MarketDataManagerProvider fedInvestProvider() {
 
         return () -> new FedInvest();
+    }
+    
+    @Bean(name = "EuriborProvider")
+    public MarketDataManagerProvider euriborProvider() {
+
+        return () -> new Euribor();
     }
 }

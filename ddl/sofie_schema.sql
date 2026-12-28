@@ -628,7 +628,9 @@ CREATE TABLE public.cash_flow_item (
     end_date date NOT NULL,
     interest numeric(28,10) NOT NULL,
     amount numeric(28,10) NOT NULL,
-    cash_flow_status integer DEFAULT 2 NOT NULL
+    cash_flow_status integer DEFAULT 2 NOT NULL,
+    leg_type integer DEFAULT 1 NOT NULL,
+    payment_date date NOT NULL
 );
 
 
@@ -1646,47 +1648,19 @@ CREATE TABLE public.instrument_quote (
     price_time time without time zone
 );
 
+
 --
 -- Name: COLUMN instrument_quote.price_date; Type: COMMENT; Schema: public; Owner: -
 --
 
 COMMENT ON COLUMN public.instrument_quote.price_date IS 'Day the price refers to (settlement, last trade, official date for manual prices); null = unknown';
 
+
 --
 -- Name: COLUMN instrument_quote.price_time; Type: COMMENT; Schema: public; Owner: -
 --
 
 COMMENT ON COLUMN public.instrument_quote.price_time IS 'Market time of the price (e.g. last trade), when the provider gives it';
-
-
---
--- Name: instrument_quote_hist; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.instrument_quote_hist (
-    id_instrument_quote_hist integer NOT NULL,
-    instrument_quote integer NOT NULL,
-    master_data integer NOT NULL,
-    code character varying(255) NOT NULL,
-    bid numeric(28,10) NOT NULL,
-    ask numeric(28,10) NOT NULL,
-    price_date date NOT NULL,
-    provider character varying(50),
-    price_time time without time zone,
-    saved_at timestamp without time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: instrument_quote_hist_s; Type: SEQUENCE; Schema: public; Owner: -
---
-
-CREATE SEQUENCE public.instrument_quote_hist_s
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
 
 
 --
@@ -1716,6 +1690,43 @@ CREATE TABLE public.instrument_valuation (
     theoretical_price numeric(28,10) DEFAULT 0 NOT NULL,
     valuation_date date DEFAULT now() NOT NULL,
     dv01 numeric(28,10) DEFAULT 0 NOT NULL
+);
+
+
+--
+-- Name: irs_master_data; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.irs_master_data (
+    id_master_data integer NOT NULL,
+    notional numeric(28,10) NOT NULL,
+    spread numeric(28,10),
+    floor numeric(28,10),
+    cap numeric(28,10),
+    projection_index integer,
+    projection_curve integer,
+    coupon_pm integer,
+    fixing_lag_days integer,
+    index_months integer,
+    fixing_day_type integer,
+    type_of_interest_leg2 integer NOT NULL,
+    interest_rate_leg2 numeric(28,10) NOT NULL,
+    frequency_leg2 integer NOT NULL,
+    daycount_leg2 integer NOT NULL,
+    roll_convention_leg2 integer NOT NULL,
+    spread_leg2 numeric(28,10),
+    floor_leg2 numeric(28,10),
+    cap_leg2 numeric(28,10),
+    projection_index_leg2 integer,
+    projection_curve_leg2 integer,
+    coupon_pm_leg2 integer,
+    fixing_lag_days_leg2 integer,
+    index_months_leg2 integer,
+    fixing_day_type_leg2 integer,
+    CONSTRAINT ck_irs_floating_leg2 CHECK (((type_of_interest_leg2 <> 2) OR (num_nulls(spread_leg2, index_months_leg2, fixing_lag_days_leg2) = 0))),
+    CONSTRAINT ck_irs_floor_cap CHECK (((floor IS NULL) OR (cap IS NULL) OR (floor <= cap))),
+    CONSTRAINT ck_irs_floor_cap_leg2 CHECK (((floor_leg2 IS NULL) OR (cap_leg2 IS NULL) OR (floor_leg2 <= cap_leg2))),
+    CONSTRAINT ck_irs_notional CHECK ((notional > (0)::numeric))
 );
 
 
@@ -1886,6 +1897,17 @@ CREATE SEQUENCE public.ledger_balances_s
     NO MINVALUE
     NO MAXVALUE
     CACHE 1;
+
+
+--
+-- Name: leg_type; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.leg_type (
+    leg_type_id integer NOT NULL,
+    code character varying(25) NOT NULL,
+    description character varying(50) NOT NULL
+);
 
 
 --
@@ -2089,6 +2111,98 @@ CREATE TABLE public.normal_balances (
     code character varying(25) NOT NULL,
     description character varying(50) DEFAULT ''::character varying NOT NULL
 );
+
+
+--
+-- Name: official_instrument_quote; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.official_instrument_quote (
+    id_official_instrument_quote integer CONSTRAINT instrument_quote_hist_id_instrument_quote_hist_not_null NOT NULL,
+    instrument_quote integer CONSTRAINT instrument_quote_hist_instrument_quote_not_null NOT NULL,
+    master_data integer CONSTRAINT instrument_quote_hist_master_data_not_null NOT NULL,
+    code character varying(255) CONSTRAINT instrument_quote_hist_code_not_null NOT NULL,
+    bid numeric(28,10) CONSTRAINT instrument_quote_hist_bid_not_null NOT NULL,
+    ask numeric(28,10) CONSTRAINT instrument_quote_hist_ask_not_null NOT NULL,
+    price_date date,
+    provider character varying(50),
+    price_time time without time zone,
+    saved_at timestamp without time zone DEFAULT now() CONSTRAINT instrument_quote_hist_saved_at_not_null NOT NULL,
+    official_date date NOT NULL
+);
+
+
+--
+-- Name: TABLE official_instrument_quote; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.official_instrument_quote IS 'Official prices, one per quote and official date; used intraday when available and by the end of day';
+
+
+--
+-- Name: COLUMN official_instrument_quote.price_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.official_instrument_quote.price_date IS 'Day the price actually refers to (provider); different from official_date only if confirmed by the user, null = unknown';
+
+
+--
+-- Name: COLUMN official_instrument_quote.official_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.official_instrument_quote.official_date IS 'Day the price is official for (system official date when saved)';
+
+
+--
+-- Name: official_instrument_quote_s; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.official_instrument_quote_s
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: official_yield_curve_item; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.official_yield_curve_item (
+    id_official_yield_curve_item integer NOT NULL,
+    yield_curve integer NOT NULL,
+    official_date date NOT NULL,
+    price_date date,
+    ric character varying(25) NOT NULL,
+    offset_type smallint NOT NULL,
+    offset_value smallint NOT NULL,
+    bid numeric(28,10) NOT NULL,
+    ask numeric(28,10) NOT NULL,
+    compounding integer NOT NULL,
+    daycount integer NOT NULL,
+    node_type integer NOT NULL,
+    saved_at timestamp without time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: TABLE official_yield_curve_item; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.official_yield_curve_item IS 'Official curve rates, a whole curve per official date; used intraday when available and by the end of day';
+
+
+--
+-- Name: official_yield_curve_item_s; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.official_yield_curve_item_s
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
 
 
 --
@@ -2984,8 +3098,16 @@ CREATE TABLE public.yield_curve_item (
     ask numeric(28,10) NOT NULL,
     compounding integer DEFAULT 1 NOT NULL,
     daycount integer NOT NULL,
-    node_type integer DEFAULT 1 NOT NULL
+    node_type integer DEFAULT 1 NOT NULL,
+    price_date date
 );
+
+
+--
+-- Name: COLUMN yield_curve_item.price_date; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.yield_curve_item.price_date IS 'Day the rate refers to; null = unknown (rates loaded by hand or before this column)';
 
 
 --
@@ -3458,14 +3580,6 @@ ALTER TABLE ONLY public.broker_instrument_rules
 
 
 --
--- Name: instrument_quote_hist instrument_quote_hist_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.instrument_quote_hist
-    ADD CONSTRAINT instrument_quote_hist_pkey PRIMARY KEY (id_instrument_quote_hist);
-
-
---
 -- Name: instrument_quote instrument_quote_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3530,6 +3644,14 @@ ALTER TABLE ONLY public.ledger_balances
 
 
 --
+-- Name: leg_type leg_type_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.leg_type
+    ADD CONSTRAINT leg_type_pkey PRIMARY KEY (leg_type_id);
+
+
+--
 -- Name: load_type load_type_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3575,6 +3697,22 @@ ALTER TABLE ONLY public.node_type
 
 ALTER TABLE ONLY public.normal_balances
     ADD CONSTRAINT normal_balances_pkey PRIMARY KEY (balance_id);
+
+
+--
+-- Name: official_instrument_quote official_instrument_quote_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_instrument_quote
+    ADD CONSTRAINT official_instrument_quote_pkey PRIMARY KEY (id_official_instrument_quote);
+
+
+--
+-- Name: official_yield_curve_item official_yield_curve_item_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_yield_curve_item
+    ADD CONSTRAINT official_yield_curve_item_pkey PRIMARY KEY (id_official_yield_curve_item);
 
 
 --
@@ -3839,6 +3977,14 @@ ALTER TABLE ONLY public.index_future_product
 
 ALTER TABLE ONLY public.index_master_data
     ADD CONSTRAINT pk_index_master_data PRIMARY KEY (id_master_data);
+
+
+--
+-- Name: irs_master_data pk_irs_master_data; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT pk_irs_master_data PRIMARY KEY (id_master_data);
 
 
 --
@@ -4996,24 +5142,17 @@ CREATE UNIQUE INDEX idx_instrument_quote_code ON public.instrument_quote USING b
 
 
 --
--- Name: idx_instrument_quote_hist_iqud; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX idx_instrument_quote_hist_iqud ON public.instrument_quote_hist USING btree (instrument_quote, price_date);
-
-
---
--- Name: idx_instrument_quote_hist_price_date; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_instrument_quote_hist_price_date ON public.instrument_quote_hist USING btree (price_date);
-
-
---
 -- Name: idx_iso_code; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE UNIQUE INDEX idx_iso_code ON public.currency USING btree (iso_code);
+
+
+--
+-- Name: idx_leg_type_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_leg_type_code ON public.leg_type USING btree (code);
 
 
 --
@@ -5024,10 +5163,10 @@ CREATE UNIQUE INDEX idx_master_data_code ON public.master_data USING btree (code
 
 
 --
--- Name: idx_md_ed; Type: INDEX; Schema: public; Owner: -
+-- Name: idx_md_leg_ed; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX idx_md_ed ON public.cash_flow_item USING btree (master_data, end_date);
+CREATE UNIQUE INDEX idx_md_leg_ed ON public.cash_flow_item USING btree (master_data, leg_type, end_date);
 
 
 --
@@ -5042,6 +5181,27 @@ CREATE UNIQUE INDEX idx_md_sdr ON public.cash_flow_reset USING btree (master_dat
 --
 
 CREATE UNIQUE INDEX idx_node_type_code ON public.node_type USING btree (code);
+
+
+--
+-- Name: idx_official_instrument_quote_iqod; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_official_instrument_quote_iqod ON public.official_instrument_quote USING btree (instrument_quote, official_date);
+
+
+--
+-- Name: idx_official_instrument_quote_official_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_official_instrument_quote_official_date ON public.official_instrument_quote USING btree (official_date);
+
+
+--
+-- Name: idx_official_yield_curve_item_ric; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX idx_official_yield_curve_item_ric ON public.official_yield_curve_item USING btree (yield_curve, official_date, ric);
 
 
 --
@@ -5550,6 +5710,14 @@ ALTER TABLE ONLY public.system_business_calendar
 
 ALTER TABLE ONLY public.yield_curve
     ADD CONSTRAINT fk_calendar FOREIGN KEY (calendar) REFERENCES public.calendar(id_calendar);
+
+
+--
+-- Name: cash_flow_item fk_cash_flow_item_leg_type; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.cash_flow_item
+    ADD CONSTRAINT fk_cash_flow_item_leg_type FOREIGN KEY (leg_type) REFERENCES public.leg_type(leg_type_id);
 
 
 --
@@ -6121,11 +6289,115 @@ ALTER TABLE ONLY public.index_master_data
 
 
 --
--- Name: instrument_quote_hist fk_instrument_quote; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: official_instrument_quote fk_instrument_quote; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.instrument_quote_hist
+ALTER TABLE ONLY public.official_instrument_quote
     ADD CONSTRAINT fk_instrument_quote FOREIGN KEY (instrument_quote) REFERENCES public.instrument_quote(id_instrument_quote);
+
+
+--
+-- Name: irs_master_data fk_irs_coupon_pm; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_coupon_pm FOREIGN KEY (coupon_pm) REFERENCES public.coupon_pm(coupon_pm_id);
+
+
+--
+-- Name: irs_master_data fk_irs_coupon_pm_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_coupon_pm_leg2 FOREIGN KEY (coupon_pm_leg2) REFERENCES public.coupon_pm(coupon_pm_id);
+
+
+--
+-- Name: irs_master_data fk_irs_daycount_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_daycount_leg2 FOREIGN KEY (daycount_leg2) REFERENCES public.daycount(id_daycount);
+
+
+--
+-- Name: irs_master_data fk_irs_fixing_day_type; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_fixing_day_type FOREIGN KEY (fixing_day_type) REFERENCES public.fixing_day_type(fixing_day_type_id);
+
+
+--
+-- Name: irs_master_data fk_irs_fixing_day_type_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_fixing_day_type_leg2 FOREIGN KEY (fixing_day_type_leg2) REFERENCES public.fixing_day_type(fixing_day_type_id);
+
+
+--
+-- Name: irs_master_data fk_irs_frequency_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_frequency_leg2 FOREIGN KEY (frequency_leg2) REFERENCES public.frequency(id_frequency);
+
+
+--
+-- Name: irs_master_data fk_irs_master_data_parent; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_master_data_parent FOREIGN KEY (id_master_data) REFERENCES public.cash_flow_master_data(id_master_data);
+
+
+--
+-- Name: irs_master_data fk_irs_projection_curve; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_projection_curve FOREIGN KEY (projection_curve) REFERENCES public.yield_curve(id_yield_curve);
+
+
+--
+-- Name: irs_master_data fk_irs_projection_curve_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_projection_curve_leg2 FOREIGN KEY (projection_curve_leg2) REFERENCES public.yield_curve(id_yield_curve);
+
+
+--
+-- Name: irs_master_data fk_irs_projection_index; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_projection_index FOREIGN KEY (projection_index) REFERENCES public.ref_rate_index(ref_rate_index_id);
+
+
+--
+-- Name: irs_master_data fk_irs_projection_index_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_projection_index_leg2 FOREIGN KEY (projection_index_leg2) REFERENCES public.ref_rate_index(ref_rate_index_id);
+
+
+--
+-- Name: irs_master_data fk_irs_roll_convention_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_roll_convention_leg2 FOREIGN KEY (roll_convention_leg2) REFERENCES public.roll_convention(id_roll_convention);
+
+
+--
+-- Name: irs_master_data fk_irs_type_of_interest_leg2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_type_of_interest_leg2 FOREIGN KEY (type_of_interest_leg2) REFERENCES public.type_of_interest(id_type_of_interest);
 
 
 --
@@ -6353,18 +6625,18 @@ ALTER TABLE ONLY public.instrument_quote
 
 
 --
--- Name: instrument_quote_hist fk_master_data; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.instrument_quote_hist
-    ADD CONSTRAINT fk_master_data FOREIGN KEY (master_data) REFERENCES public.master_data(id_master_data);
-
-
---
 -- Name: instrument_valuation fk_master_data; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.instrument_valuation
+    ADD CONSTRAINT fk_master_data FOREIGN KEY (master_data) REFERENCES public.master_data(id_master_data);
+
+
+--
+-- Name: official_instrument_quote fk_master_data; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_instrument_quote
     ADD CONSTRAINT fk_master_data FOREIGN KEY (master_data) REFERENCES public.master_data(id_master_data);
 
 
@@ -6558,6 +6830,30 @@ ALTER TABLE ONLY public.otc_option_master_data
 
 ALTER TABLE ONLY public.otc_option_master_data
     ADD CONSTRAINT fk_otc_option_master_data_settlement_type FOREIGN KEY (settlement_type) REFERENCES public.settlement_type(id_settlement_type);
+
+
+--
+-- Name: official_yield_curve_item fk_oyci_daycount; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_yield_curve_item
+    ADD CONSTRAINT fk_oyci_daycount FOREIGN KEY (daycount) REFERENCES public.daycount(id_daycount);
+
+
+--
+-- Name: official_yield_curve_item fk_oyci_node_type; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_yield_curve_item
+    ADD CONSTRAINT fk_oyci_node_type FOREIGN KEY (node_type) REFERENCES public.node_type(node_type_id);
+
+
+--
+-- Name: official_yield_curve_item fk_oyci_yield_curve; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.official_yield_curve_item
+    ADD CONSTRAINT fk_oyci_yield_curve FOREIGN KEY (yield_curve) REFERENCES public.yield_curve(id_yield_curve);
 
 
 --

@@ -7,12 +7,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.sql.Types;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.softcaster.core.data.converters.CashFlowStatusConverter;
+import org.softcaster.core.data.converters.LegTypeConverter;
 import org.softcaster.engine.enums.CashFlowStatus;
+import org.softcaster.engine.enums.LegType;
 
 @Entity
 @Table(name = "cash_flow_item")
@@ -35,6 +38,15 @@ public class CashFlowItem implements Serializable {
     @Column(name = "end_date")
     private java.sql.Date endDate;
 
+    // giorno di incasso (post-festivi); se non indicata al salvataggio e' endDate
+    @Column(name = "payment_date", nullable = false)
+    private java.sql.Date paymentDate;
+
+    // gamba dello swap; LEG_1 per gli strumenti con un solo piano (titoli, mutui)
+    @Convert(converter = LegTypeConverter.class)
+    @Column(name = "leg_type", nullable = false)
+    private LegType legType = LegType.LEG_1;
+
     @JdbcTypeCode(Types.NUMERIC)
     @Column(name = "interest")
     private Double interest;
@@ -46,6 +58,11 @@ public class CashFlowItem implements Serializable {
     @Convert(converter = CashFlowStatusConverter.class)
     @Column(name = "cash_flow_status")
     private CashFlowStatus cashFlowStatus;
+
+    @PrePersist
+    void defaultPaymentDate() {
+        paymentDate = getPaymentDate();
+    }
 
     public Integer getIdCashFlowItem() {
         return idCashFlowItem;
@@ -69,6 +86,22 @@ public class CashFlowItem implements Serializable {
 
     public void setEndDate(java.sql.Date endDate) {
         this.endDate = endDate;
+    }
+
+    public java.sql.Date getPaymentDate() {
+        return paymentDate != null ? paymentDate : endDate;
+    }
+
+    public void setPaymentDate(java.sql.Date paymentDate) {
+        this.paymentDate = paymentDate;
+    }
+
+    public LegType getLegType() {
+        return legType;
+    }
+
+    public void setLegType(LegType legType) {
+        this.legType = legType == null ? LegType.LEG_1 : legType;
     }
 
     public Double getInterest() {

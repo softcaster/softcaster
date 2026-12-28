@@ -344,3 +344,128 @@ export interface OtcOptionDealResponse {
     premium: number;
     pricing: OptionPricingResponse | null;
 }
+
+// ---------------------------------------------------------------------------
+// Interest rate swap (IRS)
+// ---------------------------------------------------------------------------
+
+export interface IrsLegInput {
+    rateType: string;                   // FIXED, FLOATING
+    rate?: number | null;               // gamba fissa, punti percentuali
+    frequency: string;
+    daycount: string;
+    rollConvention: string;
+    spread?: number | null;             // decimale
+    indexCode?: string;
+    fixingLagDays?: number | null;
+    projectionCurve?: string;           // vuota = curva di default
+    currentIndexFixing?: number | null; // decimale, senza spread
+}
+
+export interface IrsDealRequest {
+    currency: string;
+    notional: number | null;
+    startDate?: string;                 // vuota = data operazione + spot lag
+    maturityDate?: string;              // vuota = partenza + tenorMonths
+    tenorMonths?: number | null;
+    spotLag?: number | null;
+    description?: string;
+    leg1: IrsLegInput;
+    leg2: IrsLegInput;
+    tradeDate?: string;
+    side?: string;                      // BUY = la banca paga la gamba 1
+    counterpartyId?: number | null;
+    positionMdId?: number | null;
+    upfront?: number | null;            // pagato da chi compra
+    valuationDate?: string;
+    discountCurve?: string;
+}
+
+export interface IrsLegDto {
+    rateType: string;
+    rate: number;
+    frequency: string;
+    daycount: string;
+    rollConvention: string;
+    spread: number | null;
+    indexCode: string | null;
+    indexMonths: number | null;
+    fixingLagDays: number | null;
+    projectionCurve: string | null;
+    flows: number;
+}
+
+export interface IrsDto {
+    masterDataId: number;
+    code: string;
+    description: string;
+    assetClass: string;
+    currency: string;
+    notional: number;
+    startDate: string;
+    maturityDate: string;
+    spotLag: number;
+    leg1: IrsLegDto;
+    leg2: IrsLegDto;
+}
+
+export interface IrsFlow {
+    startDate: string;
+    endDate: string;
+    paymentDate: string;
+    status: string;
+    rate: number;                       // punti percentuali, spread compreso
+    interest: number;
+    discountFactor: number;
+    presentValue: number;
+}
+
+export interface IrsLegPricing {
+    typeOfInterest: string;
+    projectionCurve: string | null;
+    presentValue: number;
+    accruedInterest: number;
+    parRate: number | null;             // punti percentuali
+    parSpread: number | null;           // decimale
+    projectionDv01: number;
+    flows: IrsFlow[];
+}
+
+/** Valutazione per chi compra: riceve la gamba 2 e paga la gamba 1. */
+export interface IrsPricingResponse {
+    code: string | null;
+    valuationDate: string;
+    discountCurve: string;
+    notional: number;
+    npv: number;
+    accruedInterest: number;
+    cleanValue: number;
+    dv01: number;
+    discountDv01: number;
+    leg1: IrsLegPricing;
+    leg2: IrsLegPricing;
+}
+
+/** Flusso salvato (cash_flow_item), IrsCashFlowDto. */
+export interface IrsCashFlow {
+    leg: string;                        // LEG_1, LEG_2
+    startDate: string;
+    endDate: string;
+    paymentDate: string;
+    interest: number;
+    status: string;
+}
+
+export interface IrsDealResponse {
+    swap: IrsDto;
+    side: string;
+    upfront: number;
+    valuation: IrsPricingResponse | null;
+}
+
+/** Indice di un tasso variabile (/ref_rate_index/r01: si usano codice e descrizione). */
+export interface RefRateIndexDto {
+    refRateIndexId: number;
+    code: string;
+    description: string | null;
+}

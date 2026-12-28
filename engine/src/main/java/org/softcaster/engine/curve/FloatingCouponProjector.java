@@ -80,22 +80,55 @@ public final class FloatingCouponProjector {
                 continue;
             }
             
-            LocalDate indexStart = cf.accrualStart();          
-            LocalDate indexEnd = indexStart.plusMonths(terms.indexMonths());
-
-            // Euribor is a simple rate ACT/360 over its own tenor, whatever the bond day count is
-            double forward = projectionCurve.getForwardRate(indexStart, indexEnd, DaycountBasis.ACT_360, Compounding.SIMPLE);
-
-            double rate = forward + terms.spread();
-            if (terms.floor() != null) {
-                rate = Math.max(rate, terms.floor());
-            }
-            double yearFraction = terms.accrualDaycount().calculate(cf.accrualStart(), cf.accrualEnd(), terms.frequency());
-            double interest = outstandingBalance * rate * yearFraction;                       // ADAPT: balance during the period
-
-            out.add(new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(),
-                    cf.principal(), interest, cf.outstandingBalance(), cf.cashFlowStatus()));       // ADAPT: status of a projected flow
+            out.add(projectCoupon(cf, projectionCurve, terms, outstandingBalance));
         }
         return out;
+    }
+
+    /**
+     * Swap leg: like project, but the status alone decides. RECORDED and PAID
+     * coupons are kept as stored, ESTIMATED ones are projected; an ESTIMATED
+     * coupon whose period has already started is an error (its fixing is
+     * missing), never valued at the stored estimate.
+     *
+     * @param flows coupons not paid yet
+     * @param projectionCurve
+     * @param valuationDate
+     * @param terms
+     * @param notional
+     * @return
+     */
+    public static List<CashFlow> projectUnfixed(List<CashFlow> flows, DiscountCurve projectionCurve,
+            LocalDate valuationDate, Terms terms, double notional) {
+        List<CashFlow> out = new ArrayList<>(flows.size());
+        for (CashFlow cf : flows) {
+            if (cf.cashFlowStatus() != CashFlowStatus.ESTIMATED) {
+                out.add(cf);
+            } else if (cf.accrualStart().isBefore(valuationDate)) {
+                throw new IllegalStateException("Missing index fixing for the period " + cf.accrualStart() + " - "
+                        + cf.accrualEnd() + ", already started on " + valuationDate);
+            } else {
+                out.add(projectCoupon(cf, projectionCurve, terms, notional));
+            }
+        }
+        return out;
+    }
+
+    private static CashFlow projectCoupon(CashFlow cf, DiscountCurve projectionCurve, Terms terms, double outstandingBalance) {
+        LocalDate indexStart = cf.accrualStart();
+        LocalDate indexEnd = indexStart.plusMonths(terms.indexMonths());
+
+        // Euribor is a simple rate ACT/360 over its own tenor, whatever the bond day count is
+        double forward = projectionCurve.getForwardRate(indexStart, indexEnd, DaycountBasis.ACT_360, Compounding.SIMPLE);
+
+        double rate = forward + terms.spread();
+        if (terms.floor() != null) {
+            rate = Math.max(rate, terms.floor());
+        }
+        double yearFraction = terms.accrualDaycount().calculate(cf.accrualStart(), cf.accrualEnd(), terms.frequency());
+        double interest = outstandingBalance * rate * yearFraction;                       // ADAPT: balance during the period
+
+        return new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(),
+                cf.principal(), interest, cf.outstandingBalance(), cf.cashFlowStatus());       // ADAPT: status of a projected flow
     }
 }

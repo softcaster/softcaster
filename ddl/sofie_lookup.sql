@@ -1,5 +1,5 @@
 -- ============================================================================
--- Tabelle di lookup: 54
+-- Tabelle di lookup: 55
 -- Generato da ddl/export_schema.ps1: non modificare a mano.
 -- Ordine: sofie_schema.sql, sofie_lookup.sql, sofie_config.sql
 -- ============================================================================
@@ -335,6 +335,14 @@ INSERT INTO public.journal_entry_types (entry_type_id, code, description) VALUES
 
 INSERT INTO public.knock_in_effect (knock_in_effect_id, code, description) VALUES (2, 'CONTRACT', 'Activates the contract');
 INSERT INTO public.knock_in_effect (knock_in_effect_id, code, description) VALUES (1, 'LEVERAGE', 'Activates the leverage');
+
+
+--
+-- Data for Name: leg_type; Type: TABLE DATA; Schema: public; Owner: -
+--
+
+INSERT INTO public.leg_type (leg_type_id, code, description) VALUES (1, 'LEG_1', 'Leg 1');
+INSERT INTO public.leg_type (leg_type_id, code, description) VALUES (2, 'LEG_2', 'Leg 2');
 
 
 --

@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.softcaster.core.data.CashFlowItem;
 import org.softcaster.core.data.FinancialTxn;
 import org.softcaster.core.data.FinancialTxnDAO;
+import org.softcaster.core.data.IrsMasterData;
 import org.softcaster.core.data.LoanMasterData;
 import org.softcaster.core.data.LoanMasterDataDAO;
 import org.softcaster.core.data.account.AccountingEvent;
@@ -39,6 +40,9 @@ import org.springframework.stereotype.Component;
  * un'anagrafica per ogni mutuo. Con altri deal dell'utente vivi sulla stessa
  * posizione lo storno non si puo' attribuire e il deal viene rifiutato.
  *
+ * Lo storno vale anche per gli swap (IRS): un contratto, un deal; i loro
+ * pagamenti retrodatati li genera BackdatedTxnProcessor.
+ *
  * Gli importi seguono LoanScheduler / LoanRepaymentService (easy_pricer_lc):
  * la posizione detiene la quota nominale / residuo del contratto.
  */
@@ -65,6 +69,15 @@ public class LoanLifeCycleEvents {
      */
     public static boolean isUserLoanDeal(FinancialTxn txn) {
         return org.hibernate.Hibernate.unproxy(txn.getMasterData()) instanceof LoanMasterData
+                && txn.getTxnOrigin() != TxnOrigin.EOD;
+    }
+
+    /**
+     * Deal dell'utente su uno swap: i pagamenti gia' contabilizzati si stornano
+     * come le rate di un mutuo.
+     */
+    public static boolean isUserSwapDeal(FinancialTxn txn) {
+        return org.hibernate.Hibernate.unproxy(txn.getMasterData()) instanceof IrsMasterData
                 && txn.getTxnOrigin() != TxnOrigin.EOD;
     }
 
@@ -196,7 +209,7 @@ public class LoanLifeCycleEvents {
                 cancelled++;
             }
         }
-        log.info("Loan txn {} reversed: {} events, {} repayments to cancel", txn.getIdFinancialTxn(), events.size(), cancelled);
+        log.info("Txn {} reversed: {} events, {} repayments to cancel", txn.getIdFinancialTxn(), events.size(), cancelled);
         return events;
     }
 
@@ -208,7 +221,7 @@ public class LoanLifeCycleEvents {
                     || !other.getCounterparty().getIdCounterparty().equals(txn.getCounterparty().getIdCounterparty())) {
                 continue;
             }
-            throw new TxnProcessingException("Loan " + txn.getMasterData().getCode() + " has other trades on the position ("
+            throw new TxnProcessingException(txn.getMasterData().getCode() + " has other trades on the position ("
                     + other.getIdFinancialTxn() + "): cancel or amend of a single trade is not supported");
         }
     }

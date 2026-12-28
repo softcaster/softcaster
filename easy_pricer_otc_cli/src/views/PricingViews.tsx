@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Message } from 'primereact/message';
 import { errorMessage } from '../api/client';
-import { priceAccumulator, priceLoan, priceOtcOption } from '../api/services';
-import type { AccumulatorPricingResponse, LoanPricingResponse, OptionPricingResponse } from '../api/types';
+import { priceAccumulator, priceIrs, priceLoan, priceOtcOption } from '../api/services';
+import type { AccumulatorPricingResponse, IrsPricingResponse, LoanPricingResponse, OptionPricingResponse } from '../api/types';
 import { useActions } from '../context/ActionContext';
 import { AccumulatorResults } from '../fragments/AccumulatorResults';
 import { AccumulatorFormTabs } from '../fragments/AccumulatorTermsForm';
+import { IrsResults } from '../fragments/IrsResults';
+import { IrsFormTabs } from '../fragments/IrsTermsForm';
 import { LoanResults } from '../fragments/LoanResults';
 import { LoanFormTabs } from '../fragments/LoanTermsForm';
 import { OtcOptionFormTabs, OtcOptionResults } from '../fragments/OtcOptionTermsForm';
 import { accumulatorRequest, newAccumulatorForm } from '../model/accumulatorForm';
+import { irsRequest, newIrsForm } from '../model/irsForm';
 import { loanRequest, newLoanForm } from '../model/loanForm';
 import { newOtcOptionForm, otcOptionRequest, type OtcOptionAssetClass } from '../model/otcOptionForm';
 
@@ -58,6 +61,50 @@ export const LoanPricingView = () => {
             {error && <Message severity="error" text={error} className="w-full mb-2" />}
             <LoanFormTabs value={form} onChange={setForm} tab={tab} onTabChange={setTab}
                 results={result ? <LoanResults result={result} /> : undefined} />
+        </div>
+    );
+};
+
+/** Pricing degli interest rate swap, senza registrare. Toolbar: Nuovo, Calcola. */
+export const IrsPricingView = () => {
+    const { setAction } = useActions();
+    const [form, setForm] = useState(() => newIrsForm());
+    const [result, setResult] = useState<IrsPricingResponse | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [tab, setTab] = useState('terms');
+
+    const calculate = async () => {
+        setError(null);
+        try {
+            setResult(await priceIrs(irsRequest(form)));
+            setTab('results');
+        } catch (e) {
+            setError(errorMessage(e));
+        }
+    };
+
+    const reset = () => {
+        setForm(newIrsForm());
+        setResult(null);
+        setError(null);
+        setTab('terms');
+    };
+
+    useEffect(() => {
+        setAction({ new: reset, calculate });
+        // le azioni della toolbar si aggiornano con lo stato del form
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form]);
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => () => setAction({}), []);
+
+    return (
+        <div style={pageStyle} className="overflow-auto">
+            <div className="font-semibold mb-2">Pricing · Interest Rate Swaps</div>
+            {error && <Message severity="error" text={error} className="w-full mb-2" />}
+            <IrsFormTabs value={form} onChange={setForm} tab={tab} onTabChange={setTab}
+                results={result ? <IrsResults result={result} /> : undefined} />
         </div>
     );
 };

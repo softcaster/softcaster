@@ -5,17 +5,18 @@ import { Message } from 'primereact/message';
 import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { TabPanel, TabView } from 'primereact/tabview';
 import { errorMessage } from '../api/client';
-import { fetchAccumulators, fetchLoans, fetchOtcOptions, valueAccumulator, valueLoan, valueOtcOption } from '../api/services';
-import type { AccumulatorDto, LoanDto, OtcOptionDto } from '../api/types';
+import { fetchAccumulators, fetchLoans, fetchOtcOptions, fetchSwaps, valueAccumulator, valueIrs, valueLoan, valueOtcOption } from '../api/services';
+import type { AccumulatorDto, IrsDto, LoanDto, OtcOptionDto } from '../api/types';
 import { fmt, fmtDate, fromPercent, pct, tone } from '../components/format';
 import { KpiGrid, NumberInput, type KpiItem } from '../components/ui';
 import { useActions } from '../context/ActionContext';
+import { irsKpis } from '../model/irsForm';
 
 type Selection = { kind: 'loan'; row: LoanDto } | { kind: 'accumulator'; row: AccumulatorDto }
-    | { kind: 'option'; row: OtcOptionDto } | null;
+    | { kind: 'option'; row: OtcOptionDto } | { kind: 'swap'; row: IrsDto } | null;
 
 /**
- * Contratti OTC registrati (mutui, accumulator, opzioni) e loro valutazione alla data
+ * Contratti OTC registrati (mutui, accumulator, opzioni, swap) e loro valutazione alla data
  * ufficiale: si seleziona una riga e si usa Calcola. Toolbar: Aggiorna, Calcola.
  */
 const ContractsView = () => {
@@ -23,6 +24,7 @@ const ContractsView = () => {
     const [loans, setLoans] = useState<LoanDto[]>([]);
     const [accumulators, setAccumulators] = useState<AccumulatorDto[]>([]);
     const [options, setOptions] = useState<OtcOptionDto[]>([]);
+    const [swaps, setSwaps] = useState<IrsDto[]>([]);
     const [selection, setSelection] = useState<Selection>(null);
     const [discountRatePct, setDiscountRatePct] = useState<number | null>(3);
     const [valuation, setValuation] = useState<{ code: string; items: KpiItem[] } | null>(null);
@@ -30,10 +32,11 @@ const ContractsView = () => {
 
     const refresh = useCallback(async () => {
         try {
-            const [l, a, o] = await Promise.all([fetchLoans(), fetchAccumulators(), fetchOtcOptions()]);
+            const [l, a, o, s] = await Promise.all([fetchLoans(), fetchAccumulators(), fetchOtcOptions(), fetchSwaps()]);
             setLoans(l);
             setAccumulators(a);
             setOptions(o);
+            setSwaps(s);
         } catch (e) {
             setError(errorMessage(e));
         }
@@ -80,6 +83,9 @@ const ContractsView = () => {
                         { label: 'Volatility', value: `${pct(100 * r.volatility, 3)} (${r.volatilitySource})` },
                     ],
                 });
+            } else if (selection.kind === 'swap') {
+                const r = await valueIrs(selection.row.code);
+                setValuation({ code: selection.row.code, items: irsKpis(r) });
             } else {
                 const r = await valueAccumulator(selection.row.code, {});
                 setValuation({
@@ -173,6 +179,18 @@ const ContractsView = () => {
                                 <Column header="Notional" body={(r: OtcOptionDto) => fmt(r.notional, 0)} className="text-right" />
                                 <Column header="Expiry" body={(r: OtcOptionDto) => fmtDate(r.expiryDate)} />
                                 <Column field="settlementType" header="Settlement" />
+                            </DataTable>
+                        </TabPanel>
+                        <TabPanel header={`Swaps (${swaps.length})`}>
+                            <DataTable value={swaps} selectionMode="single" dataKey="code"
+                                selection={selection?.kind === 'swap' ? selection.row : null}
+                                onSelectionChange={(e) => select(e.value ? { kind: 'swap', row: e.value as IrsDto } : null)}
+                                size="small" stripedRows paginator rows={15} emptyMessage="No swaps">
+                                <Column field="code" header="Code" />
+                                <Column field="description" header="Description" />
+                                <Column header="Notional" body={(r: IrsDto) => `${fmt(r.notional, 0)} ${r.currency}`} className="text-right" />
+                                <Column header="Start" body={(r: IrsDto) => fmtDate(r.startDate)} />
+                                <Column header="Maturity" body={(r: IrsDto) => fmtDate(r.maturityDate)} />
                             </DataTable>
                         </TabPanel>
                     </TabView>

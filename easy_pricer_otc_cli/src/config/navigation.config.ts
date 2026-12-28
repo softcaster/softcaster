@@ -15,6 +15,8 @@ export const FxOptionView = lazy(() => import('../views/OtcOptionTradeView').the
 export const CmdOptionView = lazy(() => import('../views/OtcOptionTradeView').then(m => ({ default: m.CmdOptionView })));
 export const FxOptionPricingView = lazy(() => import('../views/PricingViews').then(m => ({ default: m.FxOptionPricingView })));
 export const CmdOptionPricingView = lazy(() => import('../views/PricingViews').then(m => ({ default: m.CmdOptionPricingView })));
+export const IrsView = lazy(() => import('../views/IrsTradeView'));
+export const IrsPricingView = lazy(() => import('../views/PricingViews').then(m => ({ default: m.IrsPricingView })));
 export const ContractsView = lazy(() => import('../views/ContractsView'));
 
 export const navigationNodes: TreeNode[] = [
@@ -28,6 +30,7 @@ export const navigationNodes: TreeNode[] = [
                 children: [
                     { key: 'loan-fixed-key', label: 'Loan Fixed', data: '/loan-fixed' },
                     { key: 'loan-floating-key', label: 'Loan Floating', data: '/loan-floating' },
+                    { key: 'irs-key', label: 'Interest Rate Swaps', data: '/irs' },
                 ]
             },
             {
@@ -57,6 +60,7 @@ export const navigationNodes: TreeNode[] = [
                 label: 'Cash Flow',
                 children: [
                     { key: 'loan-p-key', label: 'Loans', data: '/loan-p' },
+                    { key: 'irs-p-key', label: 'Interest Rate Swaps', data: '/irs-p' },
                 ]
             },
             {

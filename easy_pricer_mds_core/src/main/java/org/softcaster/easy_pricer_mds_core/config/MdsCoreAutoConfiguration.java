@@ -12,8 +12,11 @@ import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.core.data.SpotOptionMasterDataDAO;
 import org.softcaster.core.data.VolatilitySurfaceDAO;
 import org.softcaster.easy_pricer_mds_core.calc.AccumulatorCalculator;
+import org.softcaster.core.data.YieldCurveEntityDAO;
+import org.softcaster.easy_pricer_mds_core.calc.IrsCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.LoanCalculator;
 import org.softcaster.engine.analytics.LoanPricer;
+import org.softcaster.engine.analytics.SwapPricer;
 import org.softcaster.easy_pricer_mds_core.calc.VolatilityProvider;
 import org.softcaster.engine.analytics.AccumulatorPricer;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
@@ -117,6 +120,16 @@ public class MdsCoreAutoConfiguration {
             MarketDataService marketDataService,
             LoanPricer loanPricer) {
         return new LoanCalculator(acDcBcyLinkDAO, marketDataService, loanPricer);
+    }
+
+    @Bean(name = "irsCalculator")
+    @ConditionalOnMissingBean
+    public IrsCalculator irsCalculator(
+            AcDcBcyLinkDAO acDcBcyLinkDAO,
+            YieldCurveEntityDAO yieldCurveEntityDAO,
+            MarketDataService marketDataService,
+            SwapPricer swapPricer) {
+        return new IrsCalculator(acDcBcyLinkDAO, yieldCurveEntityDAO, marketDataService, swapPricer);
     }
 
     @Bean(name = "cashFlowInstrumentCalculator")

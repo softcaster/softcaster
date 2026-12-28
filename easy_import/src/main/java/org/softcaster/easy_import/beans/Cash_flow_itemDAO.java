@@ -22,8 +22,8 @@ public class Cash_flow_itemDAO {
     private PreparedStatement selectByPKeyStmt = null;
     private PreparedStatement selectStmt = null;
 
-    private final String insertExpr = "INSERT INTO cash_flow_item(id_cash_flow_item,master_data,start_date,end_date,interest,amount) VALUES(nextval(('cash_flow_item_s'::text)::regclass),?,?,?,?,?)";
-    private final String updateExpr = "UPDATE cash_flow_item SET master_data=?,start_date=?,end_date=?,interest=?,amount=? WHERE id_cash_flow_item=?";
+    private final String insertExpr = "INSERT INTO cash_flow_item(id_cash_flow_item,master_data,start_date,end_date,payment_date,interest,amount) VALUES(nextval(('cash_flow_item_s'::text)::regclass),?,?,?,?,?,?)";
+    private final String updateExpr = "UPDATE cash_flow_item SET master_data=?,start_date=?,end_date=?,payment_date=?,interest=?,amount=? WHERE id_cash_flow_item=?";
     private final String removeExpr = "DELETE FROM cash_flow_item WHERE id_cash_flow_item_id=?";
     private final String selectByPKeyExpr = "SELECT id_cash_flow_item,master_data,start_date,end_date,interest,amount FROM cash_flow_item WHERE id_cash_flow_item=?";
     private final String selectByIdxExpr = "SELECT id_cash_flow_item,master_data,start_date,end_date,interest,amount FROM cash_flow_item WHERE master_data=? AND end_date=?";
@@ -45,8 +45,9 @@ public class Cash_flow_itemDAO {
             insertStmt.setInt(1, record.getMaster_data());
             insertStmt.setDate(2, record.getStart_date());
             insertStmt.setDate(3, record.getEnd_date());
-            insertStmt.setDouble(4, record.getInterest());
-            insertStmt.setDouble(5, record.getAmount());
+            insertStmt.setDate(4, record.getEnd_date()); // payment_date: i titoli pagano a fine periodo
+            insertStmt.setDouble(5, record.getInterest());
+            insertStmt.setDouble(6, record.getAmount());
             insertStmt.executeUpdate();
             return true;
         } catch (SQLException ex) {
@@ -62,9 +63,10 @@ public class Cash_flow_itemDAO {
             updateStmt.setInt(1, record.getMaster_data());
             updateStmt.setDate(2, record.getStart_date());
             updateStmt.setDate(3, record.getEnd_date());
-            updateStmt.setDouble(4, record.getInterest());
-            updateStmt.setDouble(5, record.getAmount());
-            updateStmt.setInt(6, record.getId_cash_flow_item());
+            updateStmt.setDate(4, record.getEnd_date());
+            updateStmt.setDouble(5, record.getInterest());
+            updateStmt.setDouble(6, record.getAmount());
+            updateStmt.setInt(7, record.getId_cash_flow_item());
             updateStmt.executeUpdate();
             return true;
         } catch (SQLException ex) {

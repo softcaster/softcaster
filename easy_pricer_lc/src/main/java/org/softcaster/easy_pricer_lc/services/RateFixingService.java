@@ -17,6 +17,7 @@ import org.softcaster.core.data.CashFlowMasterData;
 import org.softcaster.core.data.FloatingRateTerms;
 import org.softcaster.core.data.FltLoanMasterData;
 import org.softcaster.core.data.FltSecurityMasterData;
+import org.softcaster.core.data.IrsMasterData;
 import org.softcaster.core.data.MasterData;
 import org.softcaster.core.data.PositionDetail;
 import org.softcaster.core.data.PositionDetailDAO;
@@ -33,6 +34,7 @@ import org.softcaster.easy_pricer_mds_core.calc.RateFixing;
 import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.EodStep;
+import org.softcaster.engine.enums.LegType;
 import org.softcaster.engine.enums.SbcStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -40,7 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Fixing dei tassi variabili alla chiusura (step FIXING, prima di cedole e
- * ratei), per titoli (FRB / FRN) e mutui (FRM) in posizione.
+ * ratei), per titoli (FRB / FRN), mutui (FRM) e swap (IRS) in posizione.
  *
  * Ogni cedola / rata ancora stimata (ESTIMATED) con data di fixing (inizio del
  * periodo meno fixingLagDays) fino alla data ufficiale si fissa dal fixing
@@ -57,7 +59,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   mutui italiani e bullet: residuo x tasso x frazione d'anno (daycount);
  *   mutui francesi: rata costante ricalcolata sul residuo e sulle rate restanti,
  *   tasso periodico = tasso / (12 / mesi del periodo), come
- *   FrenchAmortizationStrategy. Cambiano quote capitale e interessi.
+ *   FrenchAmortizationStrategy. Cambiano quote capitale e interessi;
+ *   swap: ogni gamba variabile per conto suo, con il proprio indice: nozionale x
+ *   tasso x frazione d'anno (daycount della gamba).
  */
 @Service
 public class RateFixingService {
@@ -126,16 +130,43 @@ public class RateFixingService {
      */
     private Integer fixInstrument(Integer masterDataId, LocalDate date) {
         MasterData masterData = (MasterData) Hibernate.unproxy(entityManager.find(MasterData.class, masterDataId));
-        FloatingRateTerms terms;
         if (masterData instanceof FltLoanMasterData loan) {
-            terms = loan.getFloatingTerms();
-        } else if (masterData instanceof FltSecurityMasterData bond) {
-            terms = bond.getFloatingTerms();
-        } else {
-            return null;
+            return fixFlows(loan, loan.getFloatingTerms(), loan.getCashFlows(), date, (items, k, rate) -> {
+                applyToLoan(loan, items, k, rate);
+                loan.setInterestRate(rate * 100.);
+            });
         }
-        CashFlowMasterData cfmd = (CashFlowMasterData) masterData;
-        List<CashFlowItem> items = new ArrayList<>(cfmd.getCashFlows());
+        if (masterData instanceof FltSecurityMasterData bond) {
+            return fixFlows(bond, bond.getFloatingTerms(), bond.getCashFlows(), date, (items, k, rate) -> {
+                applyToBond(bond, items, k, rate);
+                bond.setInterestRate(rate * 100.);
+            });
+        }
+        if (masterData instanceof IrsMasterData irs) {
+            int fixed = 0;
+            for (LegType leg : LegType.values()) {
+                if (irs.isFloating(leg)) {
+                    fixed += fixFlows(irs, irs.floatingTerms(leg), irs.cashFlows(leg), date,
+                            (items, k, rate) -> applyToSwap(irs, leg, items, k, rate));
+                }
+            }
+            return fixed;
+        }
+        return null;
+    }
+
+    /**
+     * Applica il tasso fissato al flusso k: interessi suoi e delle stime
+     * successive, tasso dell'anagrafica.
+     */
+    private interface FixedRate {
+
+        void apply(List<CashFlowItem> items, int k, double rate);
+    }
+
+    private int fixFlows(CashFlowMasterData masterData, FloatingRateTerms terms, List<CashFlowItem> flows, LocalDate date,
+            FixedRate fixedRate) {
+        List<CashFlowItem> items = new ArrayList<>(flows);
         items.sort(Comparator.comparing(CashFlowItem::getEnddate));
         Calendar calendar = new Calendar(masterData.getCurrencyList());
 
@@ -160,13 +191,8 @@ public class RateFixingService {
             }
             double indexRate = fixing.getPrice().doubleValue();
             double rate = RateFixing.couponRate(indexRate, terms);
-            if (masterData instanceof FltLoanMasterData loan) {
-                applyToLoan(loan, items, k, rate);
-            } else {
-                applyToBond((FltSecurityMasterData) masterData, items, k, rate);
-            }
+            fixedRate.apply(items, k, rate);
             item.setCashFlowStatus(CashFlowStatus.RECORDED);
-            cfmd.setInterestRate(rate * 100.);
             fixed++;
             log.info("Fixing {} period {} - {}: index {} at {} = {}, rate {}", masterData.getCode(), item.getStartDate(),
                     item.getEnddate(), terms.getProjectionIndex().getCode(), fixingDate, indexRate, rate);
@@ -182,6 +208,21 @@ public class RateFixingService {
             }
             item.setInterest(100. * rate * bond.getAccrualDaycount().calculate(item.getStartDate().toLocalDate(),
                     item.getEnddate().toLocalDate(), bond.getFrequency()));
+        }
+    }
+
+    private static void applyToSwap(IrsMasterData irs, LegType leg, List<CashFlowItem> items, int k, double rate) {
+        for (int j = k; j < items.size(); j++) {
+            CashFlowItem item = items.get(j);
+            if (isOpen(item, j, k)) {
+                item.setInterest(irs.getNotional() * rate * irs.daycount(leg).calculate(item.getStartDate().toLocalDate(),
+                        item.getEnddate().toLocalDate(), irs.frequency(leg)));
+            }
+        }
+        if (leg == LegType.LEG_1) {
+            irs.setInterestRate(rate * 100.);
+        } else {
+            irs.setInterestRateLeg2(rate * 100.);
         }
     }
 

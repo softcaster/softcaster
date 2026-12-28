@@ -4,5 +4,5 @@
  */
 package org.softcaster.engine.dto;
 
-public sealed interface PricingInput permits CashFlowInput, ForwardInput, OptionInput, AccumulatorInput {
+public sealed interface PricingInput permits CashFlowInput, ForwardInput, OptionInput, AccumulatorInput, SwapInput {
 }

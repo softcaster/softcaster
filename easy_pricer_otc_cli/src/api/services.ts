@@ -1,8 +1,8 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './client';
 import type {
     AccumulatorDealRequest, AccumulatorDealResponse, AccumulatorDto, AccumulatorPricingResponse, CurrencyDto, DiscountCurveDto, FinancialTxnDto,
-    GenericMasterDataDto, LoanCashFlow, LoanDealRequest, LoanDto, LoanPricingResponse,
-    OptionPricingResponse, OtcOptionDealRequest, OtcOptionDealResponse, OtcOptionDto,
+    GenericMasterDataDto, IrsCashFlow, IrsDealRequest, IrsDealResponse, IrsDto, IrsPricingResponse, LoanCashFlow, LoanDealRequest, LoanDto, LoanPricingResponse,
+    OptionPricingResponse, OtcOptionDealRequest, OtcOptionDealResponse, OtcOptionDto, RefRateIndexDto,
 } from './types';
 
 // Mutui
@@ -36,6 +36,18 @@ export const fetchOtcOptions = () => apiGet<OtcOptionDto[]>('/otc/option/r01');
 /** date (yyyy-MM-dd) vuota = data ufficiale. */
 export const valueOtcOption = (code: string, r: Partial<OtcOptionDealRequest>, date?: string) =>
     apiPost<OptionPricingResponse>(`/otc/option/value/${encodeURIComponent(code)}${date ? `?date=${date}` : ''}`, r);
+
+// Interest rate swap
+export const priceIrs = (r: IrsDealRequest) => apiPost<IrsPricingResponse>('/otc/irs/price', r);
+export const bookIrs = (r: IrsDealRequest) => apiPost<IrsDealResponse>('/otc/irs/deal', r);
+/** Modifica di un deal registrato: PENDING aggiornato, EXECUTED -> TO_AMEND. */
+export const amendIrs = (txnId: number, r: IrsDealRequest) => apiPut<IrsDealResponse>(`/otc/irs/deal/${txnId}`, r);
+export const fetchSwaps = () => apiGet<IrsDto[]>('/otc/irs/r01');
+export const fetchIrsCashFlows = (code: string) => apiGet<IrsCashFlow[]>(`/otc/irs/cashflows/${encodeURIComponent(code)}`);
+export const valueIrs = (code: string) => apiPost<IrsPricingResponse>(`/otc/irs/value/${encodeURIComponent(code)}`, {});
+
+// Indici dei tassi variabili
+export const fetchRefRateIndexes = () => apiGet<RefRateIndexDto[]>('/ref_rate_index/r01');
 
 // Transazioni di una asset class (come il client ET)
 export const fetchTxns = (assetClass: string) => apiGet<FinancialTxnDto[]>(`/financial_txn/r03/${encodeURIComponent(assetClass)}`);

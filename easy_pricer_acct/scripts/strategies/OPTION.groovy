@@ -7,12 +7,13 @@ import java.math.RoundingMode
 
 
 // ============================================================================
-// OPZIONI E ACCUMULATOR (asset_class_script_mapping -> OPTION)
+// OPZIONI, ACCUMULATOR E SWAP (asset_class_script_mapping -> OPTION)
 //
 //   opzioni:      FFO, BFO (su future), FXO (su cambio), BDO (su titolo)
 //   opzioni OTC:  OFX (su cambio), OCM (su commodity), un contratto per
 //                 anagrafica: quantita' 1, prezzo = premio sul nozionale
 //   accumulator:  FXA, CMA (OTC, un contratto per anagrafica)
+//   swap:         IRS (OTC, un contratto per anagrafica), premio = upfront
 //
 // Tutto nella settlement currency dello strumento; la controvalutazione nella
 // valuta di sistema e' un processo a valle, come per gli altri script.
@@ -45,6 +46,10 @@ import java.math.RoundingMode
 // sottostante allo strike (consegna fisica) o eventi COUPON (cash); dopo
 // l'ultimo regolamento, o il knock-out, il contratto si chiude con un deal EOD
 // a prezzo 0.
+//
+// Swap (IRS): il MtM comprende il rateo, quindi nessun evento ACCRUAL; ogni
+// pagamento di una gamba e' un evento COUPON (incasso o pagamento). Dopo l'ultimo
+// pagamento il contratto si chiude con un deal EOD a prezzo 0.
 // ============================================================================
 
 def txn   = ctx.txn
@@ -187,7 +192,7 @@ case EventType.MTM:
 
 
     // ========================================================================
-    // COUPON (regolamento cash di un periodo di accumulator)
+    // COUPON (regolamento cash di un periodo di accumulator, pagamento di una gamba di uno swap)
     // ========================================================================
 
 case EventType.COUPON:

@@ -14,6 +14,7 @@ import org.softcaster.engine.analytics.FRBPricer;
 import org.softcaster.engine.analytics.FxForwardPricer;
 import org.softcaster.engine.analytics.GarmanKohlhagenPricer;
 import org.softcaster.engine.analytics.LoanPricer;
+import org.softcaster.engine.analytics.SwapPricer;
 import org.softcaster.engine.cashflow.BackwardScheduleGenerator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -56,6 +57,12 @@ public class EngineAutoConfiguration {
     @ConditionalOnMissingBean 
     public LoanPricer loanPricer() {
         return new LoanPricer();
+    }
+
+    @Bean(name = "swapPricer")
+    @ConditionalOnMissingBean
+    public SwapPricer swapPricer() {
+        return new SwapPricer();
     }
 
     @Bean(name = "fxFwdPricer")

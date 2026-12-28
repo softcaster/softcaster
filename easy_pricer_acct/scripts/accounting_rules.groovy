@@ -40,9 +40,9 @@ if (txn != null) {
         throw new IllegalArgumentException("Validation error: missing Asset Class code for transaction ID: ${txn.idFinancialTxn}")
     }
 
-    // Accumulator OTC: il prezzo e' il premio iniziale, che puo' essere nullo
-    // o negativo (incassato da chi compra)
-    def premiumAssetClasses = ['FXA', 'CMA']
+    // Accumulator e swap OTC: il prezzo e' il premio iniziale (upfront), che
+    // puo' essere nullo o negativo (incassato da chi compra)
+    def premiumAssetClasses = ['FXA', 'CMA', 'IRS']
 
     if (txn.price == null) {
         throw new IllegalArgumentException("Validation error: transaction price is null. Txn ID: ${txn.idFinancialTxn}")

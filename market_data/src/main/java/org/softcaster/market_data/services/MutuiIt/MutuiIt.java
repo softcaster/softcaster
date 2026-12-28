@@ -35,6 +35,7 @@ record Result(String symbol, double value, java.time.LocalDate date) {
 public class MutuiIt implements MarketDataManager {
 
     private EurirsScraper scraper = null;
+    
     public MutuiIt() {
         scraper = new EurirsScraper();
     }

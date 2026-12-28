@@ -22,7 +22,7 @@ public class Utils {
             CashFlow flow = new CashFlow(
                     item.getStartDate().toLocalDate(),
                     item.getEnddate().toLocalDate(),
-                    item.getEnddate().toLocalDate(),
+                    item.getPaymentDate().toLocalDate(),
                     item.getAmount(),
                     item.getInterest(),
                     0.,

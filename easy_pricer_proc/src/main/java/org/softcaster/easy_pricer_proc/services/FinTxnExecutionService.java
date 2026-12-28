@@ -240,8 +240,8 @@ public class FinTxnExecutionService {
                 } else if (ACCRUING_ASSET_CLASSES.contains(txn.getMasterData().getAssetClass().getCode())) {
                     // Cancel o amend di un deal gia' regolato: come se non fosse mai esistito
                     events = backdatedTxnProcessor.generateReversalEvents(txn, positionDetailId, sbc.getOfficialDate(), sbc.getLastOfficialDate());
-                } else if (userLoan) {
-                    // anche i rimborsi EOD delle rate, che si cancellano
+                } else if (userLoan || LoanLifeCycleEvents.isUserSwapDeal(txn)) {
+                    // mutui: anche i rimborsi EOD delle rate, che si cancellano
                     events = loanLifeCycleEvents.reversalEvents(txn, positionDetailId);
                 }
                 if (events != null && !events.isEmpty()) {

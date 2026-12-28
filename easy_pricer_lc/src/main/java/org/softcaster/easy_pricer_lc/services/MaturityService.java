@@ -14,6 +14,7 @@ import org.softcaster.core.data.FinancialTxnDAO;
 import org.softcaster.core.data.ForexMasterData;
 import org.softcaster.core.data.FutureMasterData;
 import org.softcaster.core.data.FxFutureMasterData;
+import org.softcaster.core.data.IrsMasterData;
 import org.softcaster.core.data.MasterData;
 import org.softcaster.core.data.MasterDataDAO;
 import org.softcaster.core.data.OptionMasterData;
@@ -79,6 +80,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * un titolo (step COUPON, AccumulatorLifeCycleService); il knock-out o la
  * scadenza naturale sono come la scadenza di un'opzione: dopo l'ultimo
  * regolamento dovuto il contratto si chiude con un deal EOD a prezzo 0.
+ *
+ * Interest rate swap (IRS): i flussi si pagano nello step COUPON (IrsScheduler);
+ * all'ultimo pagamento il contratto si chiude con un deal EOD a prezzo 0.
  *
  * I mutui si chiudono con il rimborso dell'ultima rata (LoanRepaymentService).
  */
@@ -168,6 +172,9 @@ public class MaturityService {
         if (md instanceof AccumulatorMasterData amd) {
             return AccumulatorLifeCycleService.endDate(amd);
         }
+        if (md instanceof IrsMasterData irs) {
+            return irs.lastPaymentDate();
+        }
         return null;
     }
 
@@ -207,6 +214,10 @@ public class MaturityService {
             // chiude a 0, il premio diventa realizzato come per un'opzione scaduta
             save(deal(detail, position, amd, date, date, closeSide, Math.abs(net), 0., sbc,
                     (amd.isKnockedOut() ? "Knock-out " + amd.getKoDate() : "Expiry ") + " " + end, originKey));
+            counters.created++;
+        } else if (md instanceof IrsMasterData irs) {
+            // tutto pagato: si chiude a 0, l'upfront diventa realizzato
+            save(deal(detail, position, irs, date, date, closeSide, Math.abs(net), 0., sbc, "Expiry " + end, originKey));
             counters.created++;
         }
     }

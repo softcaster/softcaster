@@ -56,7 +56,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
-        testCmeGroupOfficial();
+        // testCmeGroupOfficial();
         // testMutuiIt();
         // testEcb();
         // testBlueGammaOis();
@@ -68,6 +68,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
         //testTmx();
         // testBusinessInsider();
         // testDivvy();
+        testEuribor();
     }
 
     private void testEurext() {
@@ -170,10 +171,10 @@ public class MarketDataManagerTest implements CommandLineRunner {
             DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy");
             LocalDate referenceDate = LocalDate.parse("18/12/2026", formatter);
             String tickerBd = "58@MAR@ZBZ6";
-            Node node = mdm.getQuote(tickerBd, Market.FUTURES,referenceDate);
+            Node node = mdm.getQuote(tickerBd, Market.FUTURES, referenceDate);
         }
     }
-    
+
     private void testCmeGroup() {
         MarketDataManager mdm = factory.getInstance("CmeGroup");
         if (mdm != null) {
@@ -385,6 +386,19 @@ public class MarketDataManagerTest implements CommandLineRunner {
             Node node = mdm.getQuote("IT0001444378", Market.BONDS);
             if (node != null) {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+        }
+    }
+
+    private void testEuribor() {
+        MarketDataManager mdm = factory.getInstance("Euribor");
+        if (mdm != null) {
+            LocalDate date = LocalDate.of(2026, 12, 24);
+            List<Node> nodes = mdm.getRates("", date);
+            if (nodes != null && !nodes.isEmpty()) {
+                for (Node node : nodes) {
+                    System.out.println(node.symbol() + "\t" + node.data().bid() + "\t" + node.data().ask());
+                }
             }
         }
     }

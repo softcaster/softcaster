@@ -5,6 +5,7 @@ import org.hibernate.Hibernate;
 import org.softcaster.core.data.AccumulatorMasterData;
 import org.softcaster.core.data.FinancialTxn;
 import org.softcaster.core.data.FinancialTxnComponent;
+import org.softcaster.core.data.IrsMasterData;
 import org.softcaster.core.data.MasterData;
 import org.softcaster.core.data.OtcOptionMasterData;
 import org.softcaster.core.data.PositionDetail;
@@ -16,17 +17,18 @@ import org.springframework.stereotype.Component;
 
 /**
  * Deal su un contratto OTC con un'anagrafica per contratto: accumulator /
- * decumulator (FXA, CMA) e opzioni OTC (OFX, OCM). La registrazione e' per
- * asset class, con una sottoclasse per ciascuna.
+ * decumulator (FXA, CMA), opzioni OTC (OFX, OCM) e interest rate swap (IRS). La
+ * registrazione e' per asset class, con una sottoclasse per ciascuna.
  *
  * Quantita' = contratti (1 dal deal capture), prezzo = premio per contratto
  * nella valuta di regolamento (per un'opzione il premio totale sul
- * nozionale); vendita allo scoperto ammessa (contratto venduto al cliente).
+ * nozionale, per uno swap l'upfront); vendita allo scoperto ammessa (contratto
+ * venduto al cliente, swap in cui la banca riceve la gamba 1).
  *
  * Componenti, solo all'inserimento del deal (PENDING / RESTARTING): premio
  * diverso da zero -> OPTION_PREMIUM, importo positivo; il verso (pagato /
- * incassato) dipende dal lato e dal segno del premio (un accumulator puo'
- * avere premio negativo). Anche i deal EOD di chiusura passano di qui:
+ * incassato) dipende dal lato e dal segno del premio (accumulator e swap
+ * possono averlo negativo). Anche i deal EOD di chiusura passano di qui:
  * all'esercizio di un'opzione il valore intrinseco e' il premio incassato da
  * chi era lungo. Fixing, regolamenti periodici, knock-out e scadenze sono
  * eventi del ciclo di vita, gestiti a parte.
@@ -134,5 +136,22 @@ public abstract class OtcContractTxnProcessor extends AbstractTxnProcessor imple
      */
     @Component("OCM")
     public static class CommodityOtcOption extends OtcOption {
+    }
+
+    /**
+     * Interest rate swap: BUY = la banca paga la gamba 1 e riceve la gamba 2.
+     */
+    @Component("IRS")
+    public static class InterestRateSwap extends OtcContractTxnProcessor {
+
+        @Override
+        protected boolean accepts(MasterData masterData) {
+            return masterData instanceof IrsMasterData;
+        }
+
+        @Override
+        protected String contractName() {
+            return "Interest rate swap";
+        }
     }
 }

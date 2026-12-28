@@ -22,8 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Stato PAID delle cedole e rate pagate nella chiusura (step COUPON): flussi
- * che scadono in (last_official_date, official_date] degli strumenti a flussi
- * (titoli, mutui) con una posizione, anche appena chiusa da un rimborso.
+ * con data di pagamento in (last_official_date, official_date] degli strumenti a
+ * flussi (titoli, mutui, swap) con una posizione, anche appena chiusa da un
+ * rimborso.
  */
 @Service
 public class CashFlowPaymentService {
@@ -58,8 +59,8 @@ public class CashFlowPaymentService {
                 }
                 int n = 0;
                 for (CashFlowItem item : cfmd.getCashFlows()) {
-                    LocalDate end = item.getEnddate().toLocalDate();
-                    if (end.isAfter(from) && !end.isAfter(to) && item.getCashFlowStatus() != CashFlowStatus.PAID) {
+                    LocalDate payment = item.getPaymentDate().toLocalDate();
+                    if (payment.isAfter(from) && !payment.isAfter(to) && item.getCashFlowStatus() != CashFlowStatus.PAID) {
                         item.setCashFlowStatus(CashFlowStatus.PAID);
                         n++;
                     }
