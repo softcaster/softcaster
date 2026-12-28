@@ -17,9 +17,7 @@ import org.softcaster.easy_pricer_mds.JMarketDataService;
 import org.softcaster.easy_pricer_mds.MDSFacade;
 import org.softcaster.easy_pricer_mds.bean.YieldCurveBean;
 import org.softcaster.easy_pricer_mds.dialog.YieldCurveMasterDataDlg;
-import org.softcaster.easy_pricer_mds.ui.model.MmFutTableModel;
 import org.softcaster.easy_pricer_mds.ui.model.YieldCurveModel;
-import org.softcaster.easy_pricer_mds_core.MarketDataService;
 
 /**
  *
@@ -199,7 +197,7 @@ public class YieldCurveDefPanel extends FndtAbstactPanel {
 
     @Override
     public void refreshAction() {
-        MmFutTableModel model = (MmFutTableModel) ycTable.getModel();
+        YieldCurveModel model = (YieldCurveModel) ycTable.getModel();
         this.refreshModel(model);
     }
 

@@ -51,7 +51,7 @@ public class TreeModel {
         root.add(instruments);
 
         // Curve e indici di riferimento
-        DefaultMutableTreeNode ratesAndCurves = new DefaultMutableTreeNode("Rates and Curves");
+        DefaultMutableTreeNode ratesAndCurves = new DefaultMutableTreeNode("Indexes and Curves");
         DefaultMutableTreeNode ycurves = new DefaultMutableTreeNode("Yield Curves");
         ycurves.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.YC_UPDATE)));
         ycurves.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.YC_DEFINE)));
@@ -60,7 +60,10 @@ public class TreeModel {
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.SC_UPDATE)));
         scurves.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.SC_DEFINE)));
         ratesAndCurves.add(scurves);
-        ratesAndCurves.add(new DefaultMutableTreeNode(new FndtNode<>("Reference Indexes", AppTreeItem.REF_INDEX)));
+        DefaultMutableTreeNode indexes = new DefaultMutableTreeNode("Reference Indexes");
+        indexes.add(new DefaultMutableTreeNode(new FndtNode<>("Rates", AppTreeItem.REF_INDEX)));
+        indexes.add(new DefaultMutableTreeNode(new FndtNode<>("Master Data", AppTreeItem.REF_INDEX_DEFINE)));
+        ratesAndCurves.add(indexes);
         root.add(ratesAndCurves);
 
         // Batches

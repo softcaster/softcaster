@@ -9,6 +9,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
+import jakarta.persistence.NamedEntityGraphs;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import java.io.Serializable;
@@ -20,6 +23,15 @@ import org.softcaster.engine.enums.Tenor;
 @Entity
 @Table(name = "ref_rate_index")
 @SuppressWarnings("PersistenceUnitPresent")
+
+@NamedEntityGraphs({
+    @NamedEntityGraph(
+            name = "RefRateIndex.fullWithCurrencyAndDefinition",
+            attributeNodes = {
+                @NamedAttributeNode("currency"),
+                @NamedAttributeNode("marketQuoteDefinition")}
+    )
+})
 
 public class RefRateIndex implements Serializable {
 
@@ -49,8 +61,9 @@ public class RefRateIndex implements Serializable {
 
     // Serie storica dei fixing (market_quote, tasso in decimale), caricata da
     // Market Data Service (Reference Indexes)
-    @Column(name = "market_quote_definition_id", nullable = false)
-    private Integer marketQuoteDefinitionId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "market_quote_definition_id", nullable = false)
+    private MarketQuoteDefinition marketQuoteDefinition;
 
     public Integer getRefRateIndexId() {
         return refRateIndexId;
@@ -137,12 +150,18 @@ public class RefRateIndex implements Serializable {
         this.tenor = tenor;
     }
 
-    public Integer getMarketQuoteDefinitionId() {
-        return marketQuoteDefinitionId;
+    /**
+     * @return the marketQuoteDefinition
+     */
+    public MarketQuoteDefinition getMarketQuoteDefinition() {
+        return marketQuoteDefinition;
     }
 
-    public void setMarketQuoteDefinitionId(Integer marketQuoteDefinitionId) {
-        this.marketQuoteDefinitionId = marketQuoteDefinitionId;
+    /**
+     * @param marketQuoteDefinition the marketQuoteDefinition to set
+     */
+    public void setMarketQuoteDefinition(MarketQuoteDefinition marketQuoteDefinition) {
+        this.marketQuoteDefinition = marketQuoteDefinition;
     }
 
     @Override

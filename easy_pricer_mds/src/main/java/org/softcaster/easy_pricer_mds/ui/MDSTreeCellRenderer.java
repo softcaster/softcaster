@@ -60,7 +60,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(forexIcon);
                     case BOND, EQUITY, FLT_BOND, INDEX ->
                         setIcon(securityIcon);
-                    case YC_UPDATE, YC_DEFINE, SC_UPDATE, SC_DEFINE, REF_INDEX ->
+                    case YC_UPDATE, YC_DEFINE, SC_UPDATE, SC_DEFINE, REF_INDEX, REF_INDEX_DEFINE ->
                         setIcon(forexIcon);
                     case BOND_FUTURE, MM_FUTURE, FX_FUTURE, CMD_FUTURE, INDEX_FUTURE ->
                         setIcon(futureIcon);

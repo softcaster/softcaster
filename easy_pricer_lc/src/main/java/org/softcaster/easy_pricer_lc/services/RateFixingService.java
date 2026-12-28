@@ -184,7 +184,8 @@ public class RateFixingService {
                 throw new IllegalStateException(masterData.getCode() + ": period from " + item.getStartDate()
                         + " not fixed and no index on the instrument");
             }
-            MarketQuote fixing = marketQuoteDAO.findQuote(terms.getProjectionIndex().getMarketQuoteDefinitionId(), fixingDate);
+            MarketQuote fixing = marketQuoteDAO.findQuote(
+                    terms.getProjectionIndex().getMarketQuoteDefinition().getMarketQuoteDefinitionId(), fixingDate);
             if (fixing == null || fixing.getPrice() == null) {
                 throw new IllegalStateException(masterData.getCode() + ": missing " + terms.getProjectionIndex().getCode()
                         + " fixing of " + fixingDate + " for the period from " + item.getStartDate());

@@ -13,6 +13,7 @@ public record RefRateIndexDto(Integer refRateIndexId, String code, String descri
         return new RefRateIndexDto(index.getRefRateIndexId(), index.getCode(), index.getDescription(),
                 index.getCurrency() == null ? null : index.getCurrency().getIsoCode(),
                 index.getDaycount() == null ? null : index.getDaycount().getCode(),
-                index.getTenor() == null ? null : index.getTenor().getCode(), index.getMarketQuoteDefinitionId());
+                index.getTenor() == null ? null : index.getTenor().getCode(), 
+                index.getMarketQuoteDefinition().getMarketQuoteDefinitionId());
     }
 }

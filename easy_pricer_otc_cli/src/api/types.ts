@@ -88,6 +88,7 @@ export interface LoanDealRequest {
     floor?: number | null;
     cap?: number | null;
     indexCode?: string;
+    indexMonths?: number;
     tradeDate?: string;
     side?: string;
     counterpartyId?: number | null;
@@ -170,6 +171,7 @@ export interface LoanDto {
     floor: number | null;
     cap: number | null;
     indexCode: string | null;
+    indexMonths: number | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -463,9 +465,10 @@ export interface IrsDealResponse {
     valuation: IrsPricingResponse | null;
 }
 
-/** Indice di un tasso variabile (/ref_rate_index/r01: si usano codice e descrizione). */
+/** Indice di un tasso variabile (/ref_rate_index/r01: si usano codice, descrizione e scadenza). */
 export interface RefRateIndexDto {
     refRateIndexId: number;
     code: string;
     description: string | null;
+    tenor: string | null;             // 3M, 6M ...
 }

@@ -124,7 +124,8 @@ public class RefIndexPanel extends FndtAbstactPanel {
         List<RefIndexBean> beans = new ArrayList<>();
         for (RefRateIndex index : mDSFacade.getRefRateIndexDAO().findAll()) {
             Map<LocalDate, BigDecimal> saved = new HashMap<>();
-            for (MarketQuote quote : mDSFacade.getMarketQuoteDAO().findQuotes(index.getMarketQuoteDefinitionId())) {
+            for (MarketQuote quote : mDSFacade.getMarketQuoteDAO().findQuotes(
+                    index.getMarketQuoteDefinition().getMarketQuoteDefinitionId())) {
                 saved.put(quote.getBusinessDate(), quote.getPrice());
             }
             Map<LocalDate, BigDecimal> fresh = downloaded.getOrDefault(index.getRefRateIndexId(), Map.of());
@@ -231,7 +232,8 @@ public class RefIndexPanel extends FndtAbstactPanel {
         for (RefRateIndex index : mDSFacade.getRefRateIndexDAO().findAll()) {
             Map<LocalDate, BigDecimal> fixings = downloaded.get(index.getRefRateIndexId());
             if (fixings != null) {
-                mDSFacade.getMarketQuoteDefinitionDAO().saveQuotes(index.getMarketQuoteDefinitionId(), fixings);
+                mDSFacade.getMarketQuoteDefinitionDAO().saveQuotes(
+                        index.getMarketQuoteDefinition().getMarketQuoteDefinitionId(), fixings);
                 downloaded.remove(index.getRefRateIndexId());
             }
         }

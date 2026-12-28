@@ -23,6 +23,8 @@ export interface LoanFormState {
     floorPct: number | null;
     capPct: number | null;
     indexCode: string;
+    /** scadenza dell'indice: lo stesso codice (EURIBOR) puo' averne piu' di una */
+    indexMonths: number;
     valuationDate: Date | null;
     discountCurve: string;
     discountRatePct: number | null;
@@ -54,6 +56,7 @@ export const newLoanForm = (rateType = 'FIXED'): LoanFormState => {
         floorPct: 0,
         capPct: null,
         indexCode: '',
+        indexMonths: 6,
         valuationDate: null,
         discountCurve: '',
         discountRatePct: 3,
@@ -82,6 +85,7 @@ export const loanFormFromDto = (dto: LoanDto, current: LoanFormState): LoanFormS
     floorPct: dto.floor === null ? null : dto.floor * 100,
     capPct: dto.cap === null ? null : dto.cap * 100,
     indexCode: dto.indexCode ?? '',
+    indexMonths: dto.indexMonths ?? 6,
 });
 
 export const loanRequest = (f: LoanFormState, reg?: Registration): LoanDealRequest => ({
@@ -103,6 +107,7 @@ export const loanRequest = (f: LoanFormState, reg?: Registration): LoanDealReque
     floor: f.rateType === 'FLOATING' ? fromPercent(f.floorPct) : null,
     cap: f.rateType === 'FLOATING' ? fromPercent(f.capPct) : null,
     indexCode: f.rateType === 'FLOATING' && f.indexCode ? f.indexCode : undefined,
+    indexMonths: f.rateType === 'FLOATING' ? f.indexMonths : undefined,
     valuationDate: isoDate(f.valuationDate),
     discountCurve: f.discountCurve || undefined,
     discountRate: fromPercent(f.discountRatePct),

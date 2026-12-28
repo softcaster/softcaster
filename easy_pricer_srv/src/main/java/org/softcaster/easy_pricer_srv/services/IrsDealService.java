@@ -49,6 +49,7 @@ import org.softcaster.engine.enums.Form;
 import org.softcaster.engine.enums.Frequency;
 import org.softcaster.engine.enums.LegType;
 import org.softcaster.engine.enums.RollConvention;
+import org.softcaster.engine.enums.Tenor;
 import org.softcaster.engine.enums.TxnSide;
 import org.softcaster.engine.enums.TxnStatus;
 import org.softcaster.engine.enums.TypeOfInterest;
@@ -307,13 +308,11 @@ public class IrsDealService {
         terms.setFixingDayType(FixingDayType.BUSINESS_DAYS);
         terms.setCouponPm(CouponProjectionMethod.FORWARD_CURVE);
         if (leg.indexCode != null && !leg.indexCode.isBlank()) {
-            RefRateIndex index = refRateIndexDAO.findAll().stream()
-                    .filter(i -> leg.indexCode.equals(i.getCode())).findFirst()
-                    .orElseThrow(() -> new NoSuchElementException("Index not found: " + leg.indexCode));
-            // i fixing di un altro indice entrerebbero nei flussi senza errori
-            if (index.getTenor() != null && !index.getTenor().getCode().equals(terms.getIndexMonths() + "M")) {
-                throw new IllegalArgumentException(name + ": index " + index.getCode() + " is a " + index.getTenor().getCode()
-                        + " rate, the leg needs " + terms.getIndexMonths() + "M");
+            // codice e scadenza: i fixing di un'altra scadenza entrerebbero nei flussi senza errori
+            Tenor tenor = Tenor.fromCode(terms.getIndexMonths() + "M");
+            RefRateIndex index = refRateIndexDAO.findByCodeAndTenor(leg.indexCode, tenor);
+            if (index == null) {
+                throw new NoSuchElementException(name + ": index not found: " + leg.indexCode + " " + tenor.getCode());
             }
             terms.setProjectionIndex(index);
         }
@@ -458,7 +457,8 @@ public class IrsDealService {
         if (terms.getProjectionIndex() == null) {
             return null;
         }
-        MarketQuote quote = marketQuoteDAO.findQuote(terms.getProjectionIndex().getMarketQuoteDefinitionId(), fixingDate);
+        MarketQuote quote = marketQuoteDAO.findQuote(
+                terms.getProjectionIndex().getMarketQuoteDefinition().getMarketQuoteDefinitionId(), fixingDate);
         return quote == null || quote.getPrice() == null ? null : quote.getPrice().doubleValue();
     }
 

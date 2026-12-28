@@ -44,7 +44,7 @@ const LegSection = ({ title, value, onChange, currency, indexes, enums, readOnly
                 </Field>
             ) : (
                 <>
-                    <Field label="Index" col={3} hint="Empty = fixings entered by hand only">
+                    <Field label="Index" col={3} hint="The tenor is the leg frequency. Empty = fixings entered by hand only">
                         <Dropdown value={value.indexCode || null} options={withValue(indexes, value.indexCode)} disabled={readOnly} showClear
                             placeholder="No index" onChange={(e) => set('indexCode', e.value ?? '')} />
                     </Field>
@@ -95,7 +95,8 @@ export const IrsFormTabs = ({ value, onChange, readOnly = false, pricing = true,
             .then((list) => setCurrencies(list.map((c) => ({ label: c.isoCode, value: c.isoCode })).sort((a, b) => a.label.localeCompare(b.label))))
             .catch(() => setCurrencies([]));
         fetchRefRateIndexes()
-            .then((list) => setIndexes(list.map((i) => ({ label: i.description ?? i.code, value: i.code }))))
+            // un solo EURIBOR in lista: la scadenza e' la frequenza della gamba
+            .then((list) => setIndexes([...new Set(list.map((i) => i.code))].map((code) => ({ label: code, value: code }))))
             .catch(() => setIndexes([]));
     }, []);
 

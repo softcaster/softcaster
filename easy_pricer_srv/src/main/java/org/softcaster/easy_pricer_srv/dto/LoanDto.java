@@ -30,7 +30,8 @@ public record LoanDto(
         Double spread,
         Double floor,
         Double cap,
-        String indexCode) {
+        String indexCode,
+        Integer indexMonths) {
 
     public record Fee(String type, String basis, String timing, double value) {
     }
@@ -52,6 +53,7 @@ public record LoanDto(
                 flt == null ? null : flt.getFloatingTerms().getFloor(),
                 flt == null ? null : flt.getFloatingTerms().getCap(),
                 flt == null || flt.getFloatingTerms().getProjectionIndex() == null ? null
-                        : flt.getFloatingTerms().getProjectionIndex().getCode());
+                        : flt.getFloatingTerms().getProjectionIndex().getCode(),
+                flt == null ? null : flt.getFloatingTerms().getIndexMonths());
     }
 }

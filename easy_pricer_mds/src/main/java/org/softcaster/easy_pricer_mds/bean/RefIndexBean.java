@@ -22,6 +22,12 @@ public class RefIndexBean implements IFndtModel {
         this.provider = provider;
         this.fixings = fixings;
     }
+    
+    public RefIndexBean(RefRateIndex index, String provider) {
+        this.index = index;
+        this.provider = provider;
+        this.fixings = null;
+    }
 
     @Override
     public Object getValueAt(int columnIndex) {
@@ -37,12 +43,6 @@ public class RefIndexBean implements IFndtModel {
                 index.getTenor().getCode();
             case 3 ->
                 provider == null ? "None" : provider;
-            case 4 ->
-                fixings.isEmpty() ? "" : fixings.get(0).getDate().toString();
-            case 5 ->
-                fixings.isEmpty() ? null : fixings.get(0).getRate();
-            case 6 ->
-                (int) fixings.stream().filter(RefIndexFixingBean::isToSave).count();
             default ->
                 null;
         };
@@ -50,7 +50,7 @@ public class RefIndexBean implements IFndtModel {
 
     @Override
     public String[] getColumnNames() {
-        return new String[]{"Code", "Description", "Tenor", "Provider", "Last Fixing", "Rate %", "To Save"};
+        return new String[]{"Code", "Description", "Tenor", "Provider"};
     }
 
     public RefRateIndex getIndex() {

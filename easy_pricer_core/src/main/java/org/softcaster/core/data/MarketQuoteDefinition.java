@@ -166,4 +166,29 @@ public class MarketQuoteDefinition implements Serializable {
     public void setCountry(Country country) {
         this.country = country;
     }
+
+    // con i getter: l'altro oggetto puo' essere un proxy lazy
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+
+        if (!(obj instanceof MarketQuoteDefinition that)) {
+            return false;
+        }
+
+        return getMarketQuoteDefinitionId() != null
+                && getMarketQuoteDefinitionId().equals(that.getMarketQuoteDefinitionId());
+    }
+
+    @Override
+    public int hashCode() {
+        return MarketQuoteDefinition.class.hashCode();
+    }
+
+    @Override
+    public String toString() {
+        return getCode();
+    }
 }

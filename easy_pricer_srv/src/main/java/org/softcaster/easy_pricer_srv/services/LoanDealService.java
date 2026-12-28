@@ -15,6 +15,7 @@ import org.softcaster.core.data.FloatingRateTerms;
 import org.softcaster.core.data.LoanFee;
 import org.softcaster.core.data.LoanMasterData;
 import org.softcaster.core.data.LoanMasterDataDAO;
+import org.softcaster.core.data.RefRateIndex;
 import org.softcaster.core.data.RefRateIndexDAO;
 import org.softcaster.core.dto.FinancialTxnDto;
 import org.softcaster.easy_pricer_mds_core.Calendar;
@@ -40,6 +41,7 @@ import org.softcaster.engine.enums.Form;
 import org.softcaster.engine.enums.Frequency;
 import org.softcaster.engine.enums.LoanFeeType;
 import org.softcaster.engine.enums.RollConvention;
+import org.softcaster.engine.enums.Tenor;
 import org.softcaster.engine.enums.TxnSide;
 import org.softcaster.engine.enums.TxnStatus;
 import org.softcaster.engine.enums.TypeOfInterest;
@@ -278,10 +280,15 @@ public class LoanDealService {
             terms.setFixingLagDays(r.fixingLagDays == null ? 2 : r.fixingLagDays);
             terms.setFixingDayType(FixingDayType.BUSINESS_DAYS);
             terms.setCouponPm(CouponProjectionMethod.LAST_COUPON);
-            terms.setProjectionIndex(r.indexCode == null || r.indexCode.isBlank() ? null
-                    : refRateIndexDAO.findAll().stream()
-                            .filter(i -> r.indexCode.equals(i.getCode())).findFirst()
-                            .orElseThrow(() -> new NoSuchElementException("Index not found: " + r.indexCode)));
+            RefRateIndex index = null;
+            if (r.indexCode != null && !r.indexCode.isBlank()) {
+                Tenor tenor = Tenor.fromCode(terms.getIndexMonths() + "M");
+                index = refRateIndexDAO.findByCodeAndTenor(r.indexCode, tenor);
+                if (index == null) {
+                    throw new NoSuchElementException("Index not found: " + r.indexCode + " " + tenor.getCode());
+                }
+            }
+            terms.setProjectionIndex(index);
         }
 
         lmd.setDescription(r.description != null && !r.description.isBlank() ? r.description : description(lmd, amortization));
