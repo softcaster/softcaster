@@ -45,6 +45,19 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- script eseguito da ExpiredInstrumentHelper: unica copia in ddl -->
+            <resource>
+                <directory>../ddl</directory>
+                <includes>
+                    <include>purge_expired_instruments.sql</include>
+                </includes>
+                <targetPath>sql</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <!-- NOTA BENE: Non inserire il plugin 
                  spring-boot-maven-plugin con l'operazione 'repackage', altrimenti 

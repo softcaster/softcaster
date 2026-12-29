@@ -31,6 +31,7 @@ import org.softcaster.core.data.SettlementTypeDAO;
 import org.softcaster.core.data.SpreadCurveEntityDAO;
 import org.softcaster.core.data.YieldCurveEntityDAO;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
+import org.softcaster.easy_pricer_mds_core.batches.ExpiredInstrumentHelper;
 import org.softcaster.easy_pricer_mds_core.batches.SecurityImportHelper;
 import org.softcaster.easy_pricer_mds_core.batches.ZSpreadHelper;
 import org.softcaster.easy_pricer_mds_core.calc.CashFlowInstrumentCalculator;
@@ -157,6 +158,8 @@ public class MDSFacade {
     @Autowired
     @Qualifier("securityImportHelper")
     private SecurityImportHelper securityImportHelper;
+    @Autowired
+    private ExpiredInstrumentHelper expiredInstrumentHelper;
 
     /**
      * @return the securityMasterDataDAO
@@ -423,5 +426,12 @@ public class MDSFacade {
      */
     public SecurityImportHelper getSecurityImportHelper() {
         return securityImportHelper;
+    }
+
+    /**
+     * @return the expiredInstrumentHelper
+     */
+    public ExpiredInstrumentHelper getExpiredInstrumentHelper() {
+        return expiredInstrumentHelper;
     }    
 }

@@ -65,6 +65,19 @@ public class RefRateIndex implements Serializable {
     @JoinColumn(name = "market_quote_definition_id", nullable = false)
     private MarketQuoteDefinition marketQuoteDefinition;
 
+    // Curva di proiezione dell'indice (id di yield_curve), null = quella
+    // collegata ad asset class e valuta (ac_dc_bcy_link). La usano gli swap.
+    @Column(name = "projection_curve")
+    private Integer projectionCurveId;
+
+    public Integer getProjectionCurveId() {
+        return projectionCurveId;
+    }
+
+    public void setProjectionCurveId(Integer projectionCurveId) {
+        this.projectionCurveId = projectionCurveId;
+    }
+
     public Integer getRefRateIndexId() {
         return refRateIndexId;
     }

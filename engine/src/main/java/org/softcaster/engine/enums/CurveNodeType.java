@@ -14,7 +14,9 @@ public enum CurveNodeType implements IdentifiableEnum {
     SWAP(2, "SWAP", "Swap"),
     ZERO_RATES(3, "ZERO_RATES", "Zero Rate"),
     PAR_YIELD(4, "PAR_YIELD", "Par Yield"),
-    OIS(5, "OIS", "Ois");
+    OIS(5, "OIS", "Ois"),
+    // future su un tasso a tre mesi (es. FEU3, Euribor 3M): vedi CurveBootstrapper
+    FUTURE(6, "FUTURE", "Future");
 
     private final int id;
     private final String code;

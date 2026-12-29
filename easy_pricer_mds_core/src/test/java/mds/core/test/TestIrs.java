@@ -88,7 +88,7 @@ public class TestIrs implements CommandLineRunner {
             IrsMasterData spot = fixedFloating(new Calendar(currencyDAO.findByIsoCode("EUR")).getNextBusinessDate(today, 2), 5, 2.5);
             print(roundTrip("FIX/FLT 5Y spot start", spot));
 
-            // basis 6M contro 3M: la curva 3M non c'e', al suo posto ITA_PROJECTION
+            // basis 6M contro 3M: senza indice sulle gambe le curve vanno indicate
             IrsMasterData basis = basis(today, 5);
             basis.getCashFlows().addAll(irsCalculator.generateCashFlows(basis, new Calendar(basis.getCurrency())));
             basis = irsDAO.create(basis);
@@ -98,7 +98,7 @@ public class TestIrs implements CommandLineRunner {
             } catch (IllegalArgumentException e) {
                 System.out.println("OK rejected: " + e.getMessage());
             }
-            print(irsCalculator.irsValuation(basis, null, null, "FMIRS", "ITA_PROJECTION"));
+            print(irsCalculator.irsValuation(basis, null, null, "FMIRS", "EURIBOR_3M"));
         });
         System.out.println("TEST IRS OK");
         System.exit(0);
@@ -147,7 +147,7 @@ public class TestIrs implements CommandLineRunner {
         irs.setFrequencyLeg2(Frequency.SEMI_ANNUAL);
         irs.setDaycountLeg2(DaycountBasis.ACT_360);
         fill(irs.getFloatingTermsLeg2(), 6, 0.);
-        irs.getFloatingTermsLeg2().setProjectionIndex(refRateIndexDAO.findAll().get(0));
+        irs.getFloatingTermsLeg2().setProjectionIndex(refRateIndexDAO.findByCodeAndTenor("EURIBOR", org.softcaster.engine.enums.Tenor.M6));
         return irs;
     }
 

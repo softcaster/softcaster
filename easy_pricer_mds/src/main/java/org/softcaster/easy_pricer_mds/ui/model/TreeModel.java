@@ -73,6 +73,7 @@ public class TreeModel {
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("Securities Quotes Import", AppTreeItem.BATCH_SEC_IMPORT)));
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("Volatilities Update", AppTreeItem.BATCH_VOLATILITY)));
         batches.add(new DefaultMutableTreeNode(new FndtNode<>("Official Quotes", AppTreeItem.BATCH_OFFICIAL_PRICE)));
+        batches.add(new DefaultMutableTreeNode(new FndtNode<>("Expired Instruments", AppTreeItem.BATCH_EXPIRED)));
         root.add(batches);
 
         // Links

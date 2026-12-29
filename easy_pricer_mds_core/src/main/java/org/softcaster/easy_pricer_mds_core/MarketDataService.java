@@ -281,7 +281,7 @@ public class MarketDataService {
      */
     public void loadCurveCurveRates(String curveId) {
         downloadedRates.remove(curveId);
-        List<MarketQuote> newInput = yieldCurveBuilder.getNewInput(curveId);
+        List<MarketQuote> newInput = yieldCurveBuilder.getNewInput(curveId, getOfficialDate());
         if (newInput != null && !newInput.isEmpty()) {
             updateYieldCurveInCache(curveId, newInput);
         }

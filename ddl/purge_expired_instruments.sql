@@ -1,164 +1,171 @@
 -- ============================================================================
--- Pulizia degli strumenti scaduti: anagrafica, quotazioni, deal, posizioni e
--- valutazioni degli strumenti con maturity_date precedente alla data ufficiale
+-- Pulizia degli strumenti non piu' in vita: quotazioni e anagrafica degli
+-- strumenti con maturity_date precedente alla data ufficiale
 -- (system_business_calendar). Per i future maturity_date = ultimo giorno di
--- negoziazione.
+-- negoziazione. Chi scade alla data ufficiale resta: serve alla chiusura.
 --
--- Esclusi:
---   - le asset class in excluded_classes (forex spot; aggiungere le equity
---     quando ci saranno in anagrafica);
---   - gli strumenti con una posizione ancora aperta (buy_qty <> sell_qty):
---     vanno prima chiusi (rimborso, consegna);
---   - gli strumenti con deal non in uno stato finale (PENDING, VALIDATING,
---     TO_AMEND, TO_CANCEL, RESTARTING, CLAIMED).
+-- Restano, quotazioni comprese, e l'elenco ne riporta il motivo:
+--   - gli strumenti con transazioni (financial_txn, in qualunque stato) o con
+--     una posizione, anche chiusa;
+--   - i sottostanti di strumenti che restano (opzioni, accumulator, prodotti);
+--   - i sottostanti di una superficie di volatilita': prima va collegata alla
+--     nuova scadenza.
+-- Esclusi del tutto: le asset class in excluded_classes. I forex spot (FSP) non
+-- scadono mai, la loro maturity_date non ha significato.
 --
--- NON tocca:
---   - la contabilita' (accounting_events, journal_entries, journal_entry_lines,
---     ledger_balances): gli eventi conservano l'id della posizione cancellata
---     (accounting_events.position_detail, senza FK);
---   - le testate dei future (future_product e sottotabelle), usate dalle altre
---     scadenze;
---   - deliverable_bonds dei future attivi che citano per ISIN un titolo scaduto.
+-- NON tocca: transazioni, posizioni, contabilita', testate dei future e delle
+-- opzioni (future_product e simili), usate dalle altre scadenze.
 --
--- Uso: con dry_run = true esegue tutto, mostra i conteggi (NOTICE) e annulla
--- le modifiche. Con dry_run = false le rende definitive.
+-- Uso da Market Data Service: Batches / Expired Instruments. Il programma
+-- esegue questo stesso file (copiato in mds_core dalla build: dopo una modifica
+-- va ricompilato), legge tmp_expired e decide se confermare o annullare.
+--
+-- Uso a mano: cosi' com'e' mostra l'elenco e i conteggi (NOTICE) e annulla
+-- tutto, chiudendo con un errore voluto "DRY RUN". Per cancellare davvero
+-- eseguire prima, nella stessa sessione: SET purge.dry_run = 'false';
+-- Le cancellazioni sono definitive: prima fare un backup.
+-- Dopo: Refresh dei pannelli di Market Data Service e riavvio dei servizi.
 -- ============================================================================
 DO $$
 DECLARE
-    dry_run          constant boolean := true;
+    dry_run          constant boolean := COALESCE(NULLIF(current_setting('purge.dry_run', true), '')::boolean, true);
     excluded_classes constant text[]  := ARRAY['FSP'];
-    -- deal in uno stato finale: EXECUTED, REJECTED, AMENDED, CANCELLED
-    final_status     constant text[]  := ARRAY['EXECUTED', 'REJECTED', 'AMENDED', 'CANCELLED'];
+    -- tabelle collegate allo strumento, dalle piu' esterne a master_data
+    -- (accumulator_fixing e loan_fee: ON DELETE CASCADE)
+    linked_tables    constant text[]  := ARRAY[
+        'calibration_profile_item.master_data',
+        'official_instrument_quote.master_data',
+        'instrument_quote.master_data',
+        'instrument_valuation.master_data',
+        'broker_instrument_rules.master_data',
+        'deliverable_bonds.master_data',
+        'cash_flow_item.master_data',
+        'cash_flow_reset.master_data',
+        'future_option_master_data.id_master_data',
+        'spot_option_master_data.id_master_data',
+        'option_master_data.id_master_data',
+        'otc_fx_option_master_data.id_master_data',
+        'otc_cmd_option_master_data.id_master_data',
+        'otc_option_master_data.id_master_data',
+        'accumulator_master_data.id_master_data',
+        'flt_security_master_data.id_master_data',
+        'security_master_data.id_master_data',
+        'flt_loan_master_data.id_master_data',
+        'loan_master_data.id_master_data',
+        'irs_master_data.id_master_data',
+        'cash_flow_master_data.id_master_data',
+        'bond_future_master_data.id_master_data',
+        'fx_future_master_data.id_master_data',
+        'mm_future_master_data.id_master_data',
+        'index_future_master_data.id_master_data',
+        'power_future_master_data.id_master_data',
+        'commodity_delivery_profile.id_master_data',
+        'cmd_future_master_data.id_master_data',
+        'future_master_data.id_master_data',
+        'index_master_data.id_master_data',
+        'currpair_master_data.id_master_data',
+        'forex_master_data.id_master_data',
+        'master_data.id_master_data'];
     v_official_date  date;
     v_rows           integer;
+    v_linked         text;
     r                record;
 BEGIN
     SELECT official_date INTO v_official_date FROM system_business_calendar LIMIT 1;
     IF v_official_date IS NULL THEN
-        RAISE EXCEPTION 'Data ufficiale non trovata in system_business_calendar';
+        RAISE EXCEPTION 'Official date not found in system_business_calendar';
     END IF;
-    RAISE NOTICE 'Data ufficiale: %', v_official_date;
+    RAISE NOTICE 'Official date: %', v_official_date;
 
-    -- strumenti scaduti e motivo dell'eventuale esclusione
+    -- -- strumenti scaduti e motivo per cui restano ---------------------------
     CREATE TEMP TABLE tmp_expired ON COMMIT DROP AS
-    SELECT md.id_master_data, md.code, ac.code AS asset_class, md.maturity_date,
+    SELECT md.id_master_data, md.code, ac.code AS asset_class, md.description, md.maturity_date,
+           (SELECT count(*) FROM instrument_quote q WHERE q.master_data = md.id_master_data) AS quotes,
            CASE
-               WHEN EXISTS (SELECT 1 FROM position_detail p
-                            WHERE p.master_data = md.id_master_data
-                              AND abs(p.buy_qty - p.sell_qty) > 1e-9)
-                   THEN 'posizione aperta'
-               WHEN EXISTS (SELECT 1 FROM financial_txn t
-                            JOIN txn_status s ON s.id_txn_status = t.txn_status
-                            WHERE t.master_data = md.id_master_data
-                              AND s.code <> ALL (final_status))
-                   THEN 'deal non in stato finale'
-           END AS skip_reason
+               WHEN EXISTS (SELECT 1 FROM financial_txn t WHERE t.master_data = md.id_master_data)
+                   THEN 'has transactions'
+               WHEN EXISTS (SELECT 1 FROM position_detail p WHERE p.master_data = md.id_master_data)
+                   THEN 'has a position'
+               WHEN EXISTS (SELECT 1 FROM volatility_surface v WHERE v.underlying = md.id_master_data)
+                   THEN 'underlying of volatility surface ' || (SELECT string_agg(v.code, ', ') FROM volatility_surface v
+                                                            WHERE v.underlying = md.id_master_data)
+               WHEN EXISTS (SELECT 1 FROM fx_future_product p WHERE p.underlying = md.id_master_data)
+                 OR EXISTS (SELECT 1 FROM mm_future_product p WHERE p.underlying = md.id_master_data)
+                 OR EXISTS (SELECT 1 FROM index_future_product p WHERE p.underlying = md.id_master_data)
+                 OR EXISTS (SELECT 1 FROM spot_option_product p WHERE p.underlying = md.id_master_data)
+                   THEN 'underlying of a listed product'
+           END AS keep_reason
     FROM master_data md
     JOIN asset_class ac ON ac.id_asset_class = md.asset_class
     WHERE md.maturity_date < v_official_date
       AND ac.code <> ALL (excluded_classes);
 
-    FOR r IN SELECT * FROM tmp_expired ORDER BY asset_class, maturity_date, code LOOP
-        RAISE NOTICE '% % % (scadenza %)%', CASE WHEN r.skip_reason IS NULL THEN 'CANCELLO' ELSE 'SALTO   ' END,
-            r.asset_class, r.code, r.maturity_date, COALESCE(' -> ' || r.skip_reason, '');
+    CREATE TEMP TABLE tmp_underlying ON COMMIT DROP AS
+    SELECT id_master_data, underlying FROM future_option_master_data
+    UNION SELECT id_master_data, underlying FROM spot_option_master_data
+    UNION SELECT id_master_data, underlying FROM otc_fx_option_master_data
+    UNION SELECT id_master_data, underlying FROM otc_cmd_option_master_data
+    UNION SELECT id_master_data, underlying FROM accumulator_master_data;
+
+    -- un sottostante resta se resta almeno un suo derivato (in vita o con
+    -- transazioni); si ripete perche' puo' essere a sua volta un derivato
+    LOOP
+        UPDATE tmp_expired e
+        SET keep_reason = 'underlying of ' || k.codes
+        FROM (SELECT u.underlying, string_agg(m.code, ', ' ORDER BY m.code) AS codes
+              FROM tmp_underlying u
+              JOIN master_data m ON m.id_master_data = u.id_master_data
+              WHERE NOT EXISTS (SELECT 1 FROM tmp_expired x
+                                WHERE x.id_master_data = u.id_master_data AND x.keep_reason IS NULL)
+              GROUP BY u.underlying) k
+        WHERE k.underlying = e.id_master_data AND e.keep_reason IS NULL;
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        EXIT WHEN v_rows = 0;
+    END LOOP;
+
+    FOR r IN SELECT * FROM tmp_expired ORDER BY keep_reason IS NOT NULL, asset_class, maturity_date, code LOOP
+        RAISE NOTICE '% % % (maturity %)%', CASE WHEN r.keep_reason IS NULL THEN 'DELETE' ELSE 'KEEP  ' END,
+            r.asset_class, r.code, r.maturity_date, COALESCE(' -> ' || r.keep_reason, '');
     END LOOP;
 
     CREATE TEMP TABLE tmp_md ON COMMIT DROP AS
-    SELECT id_master_data FROM tmp_expired WHERE skip_reason IS NULL;
+    SELECT id_master_data FROM tmp_expired WHERE keep_reason IS NULL;
 
     SELECT count(*) INTO v_rows FROM tmp_md;
-    RAISE NOTICE 'Strumenti da cancellare: %', v_rows;
+    RAISE NOTICE 'Instruments to delete: %', v_rows;
 
-    -- -- deal e posizioni ----------------------------------------------------
-    DELETE FROM position_txn_links l
-    WHERE l.financial_txn IN (SELECT t.id_financial_txn FROM financial_txn t WHERE t.master_data IN (SELECT id_master_data FROM tmp_md))
-       OR l.position_detail IN (SELECT p.id_position_detail FROM position_detail p WHERE p.master_data IN (SELECT id_master_data FROM tmp_md));
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  position_txn_links: %', v_rows;
-
-    -- financial_txn_components: ON DELETE CASCADE
-    DELETE FROM financial_txn WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  financial_txn: %', v_rows;
-
-    DELETE FROM position_detail WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  position_detail: %', v_rows;
-
-    DELETE FROM instrument_valuation WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  instrument_valuation: %', v_rows;
-
-    -- -- quotazioni e regole --------------------------------------------------
+    -- -- cancellazione --------------------------------------------------------
+    -- voci di calibrazione che citano solo la quotazione
     DELETE FROM calibration_profile_item
-    WHERE master_data IN (SELECT id_master_data FROM tmp_md)
-       OR instrument_quote IN (SELECT q.id_instrument_quote FROM instrument_quote q WHERE q.master_data IN (SELECT id_master_data FROM tmp_md));
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  calibration_profile_item: %', v_rows;
+    WHERE instrument_quote IN (SELECT q.id_instrument_quote FROM instrument_quote q
+                               WHERE q.master_data IN (SELECT id_master_data FROM tmp_md));
 
-    DELETE FROM official_instrument_quote
-    WHERE master_data IN (SELECT id_master_data FROM tmp_md)
-       OR instrument_quote IN (SELECT q.id_instrument_quote FROM instrument_quote q WHERE q.master_data IN (SELECT id_master_data FROM tmp_md));
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  official_instrument_quote: %', v_rows;
+    FOREACH v_linked IN ARRAY linked_tables LOOP
+        EXECUTE format('DELETE FROM %I WHERE %I IN (SELECT id_master_data FROM tmp_md)',
+                       split_part(v_linked, '.', 1), split_part(v_linked, '.', 2));
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows > 0 THEN
+            RAISE NOTICE '  %: %', split_part(v_linked, '.', 1), v_rows;
+        END IF;
+    END LOOP;
 
-    DELETE FROM instrument_quote WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  instrument_quote: %', v_rows;
-
-    DELETE FROM broker_instrument_rules WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  broker_instrument_rules: %', v_rows;
-
-    -- -- anagrafica: dalle sottotabelle a master_data (molte senza FK verso il padre)
-    DELETE FROM deliverable_bonds WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  deliverable_bonds: %', v_rows;
-
-    DELETE FROM cash_flow_item WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  cash_flow_item: %', v_rows;
-
-    DELETE FROM cash_flow_reset WHERE master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  cash_flow_reset: %', v_rows;
-
-    DELETE FROM flt_security_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  flt_security_master_data: %', v_rows;
-
-    DELETE FROM security_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  security_master_data: %', v_rows;
-
-    DELETE FROM loan_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  loan_master_data: %', v_rows;
-
-    DELETE FROM irs_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  irs_master_data: %', v_rows;
-
-    DELETE FROM cash_flow_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  cash_flow_master_data: %', v_rows;
-
-    DELETE FROM bond_future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  bond_future_master_data: %', v_rows;
-
-    DELETE FROM fx_future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  fx_future_master_data: %', v_rows;
-
-    DELETE FROM mm_future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  mm_future_master_data: %', v_rows;
-
-    DELETE FROM power_future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  power_future_master_data: %', v_rows;
-
-    DELETE FROM commodity_delivery_profile WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  commodity_delivery_profile: %', v_rows;
-
-    DELETE FROM cmd_future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  cmd_future_master_data: %', v_rows;
-
-    DELETE FROM future_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  future_master_data: %', v_rows;
-
-    DELETE FROM currpair_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  currpair_master_data: %', v_rows;
-
-    DELETE FROM forex_master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  forex_master_data: %', v_rows;
-
-    DELETE FROM master_data WHERE id_master_data IN (SELECT id_master_data FROM tmp_md);
-    GET DIAGNOSTICS v_rows = ROW_COUNT; RAISE NOTICE '  master_data: %', v_rows;
+    -- -- controllo: molte sottotabelle non hanno la FK verso master_data, una
+    -- tabella nuova non elencata sopra lascerebbe righe orfane ----------------
+    FOR r IN SELECT c.table_name, c.column_name
+             FROM information_schema.columns c
+             JOIN information_schema.tables t USING (table_schema, table_name)
+             WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+               AND c.column_name IN ('id_master_data', 'master_data', 'underlying') LOOP
+        EXECUTE format('SELECT count(*) FROM %I WHERE %I IN (SELECT id_master_data FROM tmp_md)',
+                       r.table_name, r.column_name) INTO v_rows;
+        IF v_rows > 0 THEN
+            RAISE EXCEPTION '% rows left in %.% for deleted instruments: add the table to linked_tables',
+                v_rows, r.table_name, r.column_name;
+        END IF;
+    END LOOP;
 
     IF dry_run THEN
-        RAISE EXCEPTION 'DRY RUN: nessuna modifica salvata (impostare dry_run = false per cancellare)';
+        RAISE EXCEPTION 'DRY RUN: nothing saved (SET purge.dry_run = ''false'' to delete)';
     END IF;
-    RAISE NOTICE 'Cancellazione completata';
+    RAISE NOTICE 'Deletion completed';
 END $$;

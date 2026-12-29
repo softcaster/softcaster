@@ -2,9 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Calendar } from 'primereact/calendar';
 import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
-import { fetchCurrencies, fetchRefRateIndexes } from '../api/services';
+import { fetchCurrencies } from '../api/services';
 import type { Option } from '../api/types';
 import { CurveDropdown } from '../components/CurveDropdown';
+import { IndexDropdown } from '../components/IndexDropdown';
 import { Choice, Field, FormTabs, Grid, NumberInput, Section, type TabDef } from '../components/ui';
 import { useEnums, type EnumOptions } from '../model/enums';
 import type { IrsFormState, IrsLegForm } from '../model/irsForm';
@@ -14,12 +15,11 @@ import { RATE_TYPES } from '../model/options';
 const withValue = (options: Option[], value: string): Option[] =>
     !value || options.some((o) => o.value === value) ? options : [{ label: value, value }, ...options];
 
-const LegSection = ({ title, value, onChange, currency, indexes, enums, readOnly }: {
+const LegSection = ({ title, value, onChange, currency, enums, readOnly }: {
     title: string;
     value: IrsLegForm;
     onChange: (v: IrsLegForm) => void;
     currency: string;
-    indexes: Option[];
     enums: EnumOptions;
     readOnly: boolean;
 }) => {
@@ -29,7 +29,7 @@ const LegSection = ({ title, value, onChange, currency, indexes, enums, readOnly
             <Field label="Rate" col={3}>
                 <Choice value={value.rateType} options={RATE_TYPES} disabled={readOnly} onChange={(v) => set('rateType', v)} />
             </Field>
-            <Field label="Frequency" col={3} hint="For a floating leg also the index tenor">
+            <Field label="Frequency" col={3}>
                 <Dropdown value={value.frequency} options={enums.loanFrequency} disabled={readOnly} onChange={(e) => set('frequency', e.value)} />
             </Field>
             <Field label="Daycount" col={3}>
@@ -44,9 +44,9 @@ const LegSection = ({ title, value, onChange, currency, indexes, enums, readOnly
                 </Field>
             ) : (
                 <>
-                    <Field label="Index" col={3} hint="The tenor is the leg frequency. Empty = fixings entered by hand only">
-                        <Dropdown value={value.indexCode || null} options={withValue(indexes, value.indexCode)} disabled={readOnly} showClear
-                            placeholder="No index" onChange={(e) => set('indexCode', e.value ?? '')} />
+                    <Field label="Index" col={3} hint="Fixed once per period, whatever its tenor. Empty = tenor of the leg frequency, fixings entered by hand only">
+                        <IndexDropdown code={value.indexCode} months={value.indexMonths} disabled={readOnly}
+                            onChange={(indexCode, indexMonths) => onChange({ ...value, indexCode, indexMonths })} />
                     </Field>
                     <Field label="Spread (bp)" col={2}>
                         <NumberInput value={value.spreadBp} disabled={readOnly} onChange={(v) => set('spreadBp', v)} digits={2} maxDigits={4} />
@@ -88,16 +88,11 @@ export const IrsFormTabs = ({ value, onChange, readOnly = false, pricing = true,
     const set = <K extends keyof IrsFormState>(key: K, v: IrsFormState[K]) => onChange({ ...value, [key]: v });
     const enums = useEnums('loanFrequency', 'daycountBasis', 'rollConvention');
     const [currencies, setCurrencies] = useState<Option[]>([]);
-    const [indexes, setIndexes] = useState<Option[]>([]);
 
     useEffect(() => {
         fetchCurrencies()
             .then((list) => setCurrencies(list.map((c) => ({ label: c.isoCode, value: c.isoCode })).sort((a, b) => a.label.localeCompare(b.label))))
             .catch(() => setCurrencies([]));
-        fetchRefRateIndexes()
-            // un solo EURIBOR in lista: la scadenza e' la frequenza della gamba
-            .then((list) => setIndexes([...new Set(list.map((i) => i.code))].map((code) => ({ label: code, value: code }))))
-            .catch(() => setIndexes([]));
     }, []);
 
     const terms = (
@@ -124,9 +119,9 @@ export const IrsFormTabs = ({ value, onChange, readOnly = false, pricing = true,
                 </Field>
             </Grid>
             <LegSection title="Leg 1 (paid by the buyer)" value={value.leg1} onChange={(v) => set('leg1', v)} currency={value.currency}
-                indexes={indexes} enums={enums} readOnly={readOnly} />
+                enums={enums} readOnly={readOnly} />
             <LegSection title="Leg 2 (received by the buyer)" value={value.leg2} onChange={(v) => set('leg2', v)} currency={value.currency}
-                indexes={indexes} enums={enums} readOnly={readOnly} />
+                enums={enums} readOnly={readOnly} />
         </>
     );
 

@@ -110,7 +110,7 @@ public class EurexApiClient {
      * Data del settlement (yyyy-MM-dd, eventualmente con l'ora), null se
      * mancante o non leggibile.
      */
-    private static java.time.LocalDate settlementDate(String text) {
+    static java.time.LocalDate settlementDate(String text) {
         if (text == null || text.length() < 10) {
             return null;
         }

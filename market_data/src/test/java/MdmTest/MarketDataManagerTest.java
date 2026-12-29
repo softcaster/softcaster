@@ -51,7 +51,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        // testEurext();
+        testEurext();
         // testDeutscheBorse();
         // testBorsaItaliana();
         // testTwelvedata();
@@ -68,7 +68,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
         //testTmx();
         // testBusinessInsider();
         // testDivvy();
-        testEuribor();
+        // testEuribor();
     }
 
     private void testEurext() {
@@ -113,9 +113,9 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
             // serie future btp
             try {
-                List<FutureContract> chain = EurexApiClient.findFutures("FBTP");
+                List<FutureContract> chain = EurexApiClient.findFutures(/*"FBTP"*/"FEU3");
                 for (FutureContract fc : chain) {
-                    System.out.println(fc.isin() + "\t" + fc.contractId() + "\t" + fc.contract() + "\t" + fc.expirationDate());
+                    System.out.println(fc.isin() + "\t" + fc.contractId() + "\t" + fc.contract() + "\t" + fc.expirationDate() + "\t" +fc.settlementPrice());
                 }
             } catch (Exception ex) {
                 System.out.println("findSeries failed: " + ex.getMessage());

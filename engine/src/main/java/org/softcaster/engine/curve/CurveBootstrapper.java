@@ -25,8 +25,14 @@ import org.softcaster.engine.enums.OffsetType;
  * on unquoted years. When the first OIS tenor is beyond one year, the years
  * before it are interpolated from the longest deposit, not held flat.
  *
+ * FUTURE: three-month rate futures (e.g. FEU3 on the 3M Euribor). The offset
+ * is the START of the period, the rate is 100 - price in decimals, simple
+ * ACT/360. Deposits give the discount factor at the first start, the futures
+ * are chained from there; par swaps, optional, only extend the curve beyond
+ * the last future (see futureNodes and swapsBeyondFutures).
+ *
  * Simplifications: no spot lag, no business-day adjustment, regular coupon
- * periods, single-curve.
+ * periods, single-curve, no convexity adjustment on futures.
  */
 public final class CurveBootstrapper {
 
@@ -47,6 +53,11 @@ public final class CurveBootstrapper {
 
     private static final int PAR_STEP_MONTHS = 6;
 
+    // durata del tasso di un future
+    private static final int FUTURE_MONTHS = 3;
+    // tra la fine di un future e l'inizio del successivo passa al piu' qualche giorno
+    private static final int FUTURE_MAX_GAP_DAYS = 15;
+
     private CurveBootstrapper() {
     }
 
@@ -65,6 +76,7 @@ public final class CurveBootstrapper {
         // 1. Split quotes by type
         List<MarketQuote> depos = new ArrayList<>();
         List<MarketQuote> zeroRates = new ArrayList<>();
+        List<MarketQuote> futures = new ArrayList<>();
         // tutte le scadenze in mesi: con gli anni 15M e 15Y (o 1M e 1Y) avrebbero la stessa chiave
         TreeMap<Integer, MarketQuote> swaps = new TreeMap<>();        // months -> quote
         TreeMap<Integer, MarketQuote> oisSwaps = new TreeMap<>();     // months -> quote
@@ -76,6 +88,8 @@ public final class CurveBootstrapper {
                     depos.add(q);
                 case ZERO_RATES ->
                     zeroRates.add(q);
+                case FUTURE ->
+                    futures.add(q);
                 case SWAP -> {
                     Offset o = q.tenorOffset();
                     if (o.offsetType() != OffsetType.YEARS || o.step() <= 0) {
@@ -127,6 +141,18 @@ public final class CurveBootstrapper {
         }
 
         List<CurveNode> result = new ArrayList<>();
+
+        if (!futures.isEmpty()) {
+            if (!oisSwaps.isEmpty() || !parYields.isEmpty() || !zeroRates.isEmpty()) {
+                throw new IllegalArgumentException("Futures can be extended only by par swaps.");
+            }
+            result.addAll(futureNodes(valuationDate, futures, depositNodes(valuationDate, depos, Integer.MAX_VALUE)));
+            if (!swaps.isEmpty()) {
+                result.addAll(swapsBeyondFutures(valuationDate, swaps, result));
+            }
+            result.sort(Comparator.comparingInt(CurveNode::days));
+            return result;
+        }
 
         // 2. Swaps or OIS (annual grid), then deposits shorter than the first swap
         int firstSwapDays = Integer.MAX_VALUE;
@@ -198,6 +224,103 @@ public final class CurveBootstrapper {
         TreeMap<Integer, MarketQuote> grid = new TreeMap<>(oisSwaps);
         grid.put(anchorMonths, anchor);
         return grid;
+    }
+
+    // ------------------------------------------------------------------ futures
+    /**
+     * Depositi prima del primo future, poi un nodo a ogni inizio di periodo:
+     * il tasso di un future vale dal suo inizio a quello del successivo, per
+     * l'ultimo fino a tre mesi dopo. Un future gia' iniziato non si usa.
+     *
+     * Il nodo di fine periodo porta la quotazione del future; quello del primo
+     * inizio viene dai depositi (interpolato, o oltre l'ultimo a tasso
+     * costante) e non ha quotazione.
+     */
+    private static List<CurveNode> futureNodes(LocalDate valuationDate, List<MarketQuote> futures, List<CurveNode> depoNodes) {
+        if (depoNodes.isEmpty()) {
+            throw new IllegalArgumentException("Futures need at least a deposit for the period before the first one.");
+        }
+        TreeMap<LocalDate, MarketQuote> byStart = new TreeMap<>();
+        for (MarketQuote f : futures) {
+            if (f.daycount() != DaycountBasis.ACT_360 || f.compounding() != Compounding.SIMPLE) {
+                throw new IllegalArgumentException("Future rate must be simple ACT/360: " + f.symbol());
+            }
+            LocalDate start = YieldCurve.addOffset(valuationDate, f.tenorOffset());
+            if (!start.isAfter(valuationDate)) {
+                continue;
+            }
+            if (byStart.put(start, f) != null) {
+                throw new IllegalArgumentException("Duplicate future: " + f.symbol());
+            }
+        }
+        if (byStart.isEmpty()) {
+            throw new IllegalArgumentException("All the futures have already started.");
+        }
+
+        int firstDays = (int) ChronoUnit.DAYS.between(valuationDate, byStart.firstKey());
+        List<CurveNode> out = new ArrayList<>(depoNodes.stream().filter(n -> n.days() < firstDays).toList());
+        double df = discountFactor(valuationDate, depoNodes, firstDays);
+        out.add(new CurveNode(firstDays, df));
+        for (Map.Entry<LocalDate, MarketQuote> e : byStart.entrySet()) {
+            LocalDate start = e.getKey();
+            LocalDate end = start.plusMonths(FUTURE_MONTHS);
+            LocalDate next = byStart.higherKey(start);
+            if (next != null) {
+                if (Math.abs(ChronoUnit.DAYS.between(end, next)) > FUTURE_MAX_GAP_DAYS) {
+                    throw new IllegalArgumentException("Futures are not consecutive after " + e.getValue().symbol()
+                            + ": next start " + next);
+                }
+                end = next;
+            }
+            df *= YieldCurve.discountFactorFromRate(e.getValue().rate(),
+                    YieldCurve.yearFraction(start, end, DaycountBasis.ACT_360), Compounding.SIMPLE);
+            out.add(new CurveNode((int) ChronoUnit.DAYS.between(valuationDate, end), df, e.getValue()));
+        }
+        return out;
+    }
+
+    /**
+     * Anni oltre l'ultimo future, dai tassi par di swap su un altro indice
+     * (es. 6M per una curva a 3M): ai tassi si toglie la differenza con il
+     * tasso par della curva dei future all'ultimo anno coperto, tenuta
+     * costante. A quell'anno la curva resta quindi quella dei future.
+     */
+    private static List<CurveNode> swapsBeyondFutures(LocalDate valuationDate, TreeMap<Integer, MarketQuote> swaps,
+            List<CurveNode> futureNodes) {
+        int lastDays = futureNodes.stream().mapToInt(CurveNode::days).max().orElseThrow();
+        double annuity = 0.0;
+        double lastDf = 1.0;
+        int year = 0;
+        while (ChronoUnit.DAYS.between(valuationDate, valuationDate.plusYears(year + 1L)) <= lastDays) {
+            year++;
+            lastDf = discountFactor(valuationDate, futureNodes,
+                    (int) ChronoUnit.DAYS.between(valuationDate, valuationDate.plusYears(year)));
+            annuity += lastDf;                                                  // tau = 1 (30/360)
+        }
+        if (year == 0) {
+            throw new IllegalArgumentException("Futures must cover at least one year to be extended with swaps.");
+        }
+        double basis = interpolateRate(swaps, 12 * year) - (1.0 - lastDf) / annuity;
+
+        List<CurveNode> out = new ArrayList<>();
+        for (int n = year + 1; n <= swaps.lastKey() / 12; n++) {
+            double s = interpolateRate(swaps, 12 * n) - basis;
+            double df = (1.0 - s * annuity) / (1.0 + s);
+            if (!(df > 0.0)) {
+                throw new IllegalStateException("Swap bootstrap failed at " + n + "Y: DF=" + df);
+            }
+            annuity += df;
+            out.add(new CurveNode((int) ChronoUnit.DAYS.between(valuationDate, valuationDate.plusYears(n)), df,
+                    swaps.get(12 * n)));                                        // null on interpolated years
+        }
+        return out;
+    }
+
+    /**
+     * Stessa interpolazione della curva finita.
+     */
+    private static double discountFactor(LocalDate valuationDate, List<CurveNode> nodes, int days) {
+        return YieldCurve.fromDiscountFactors(valuationDate, Currency.getInstance("EUR"), nodes).getDiscountFactor(days);
     }
 
     // ------------------------------------------------------------------ swaps

@@ -165,7 +165,7 @@ public class YieldCurveBuilder {
         YieldCurveEntity dbCurve = yieldCurveEntityDAO.findByCode(idCurve);
         if (dbCurve != null) {
             Currency currency = Currency.getInstance(dbCurve.getCurrency().getIsoCode());
-            List<CurveNode> nodes = CurveBootstrapper.bootstrap(officialDate, withFillCurve(dbCurve, newInputs));
+            List<CurveNode> nodes = CurveBootstrapper.bootstrap(officialDate, withFillCurve(dbCurve, newInputs, officialDate));
             return org.softcaster.engine.curve.YieldCurve.fromDiscountFactors(officialDate, currency, nodes);
         } else {
             return null;
@@ -177,7 +177,7 @@ public class YieldCurveBuilder {
      * completati con la curva di supporto.
      */
     public List<CurveNode> bootstrap(String curveCode, List<MarketQuote> quotes, LocalDate officialDate) {
-        return CurveBootstrapper.bootstrap(officialDate, withFillCurve(yieldCurveEntityDAO.findByCode(curveCode), quotes));
+        return CurveBootstrapper.bootstrap(officialDate, withFillCurve(yieldCurveEntityDAO.findByCode(curveCode), quotes, officialDate));
     }
 
     // simbolo dei nodi presi dalla curva di supporto: <curva di supporto>/<ric>
@@ -193,9 +193,12 @@ public class YieldCurveBuilder {
      * depositi dal primo nodo annuale in poi. I nodi presi hanno simbolo
      * <curva di supporto>/<ric> e non si salvano sulla curva
      * (saveOrUpdateCurve).
+     *
+     * Una curva di future (EURIBOR_3M) prende invece il deposito a 3 mesi e
+     * tutti gli swap: vedi withFuturesFill.
      */
-    public List<MarketQuote> withFillCurve(YieldCurveEntity dbCurve, List<MarketQuote> quotes) {
-        return withFillCurve(dbCurve, quotes, this::getMarketQuotes);
+    public List<MarketQuote> withFillCurve(YieldCurveEntity dbCurve, List<MarketQuote> quotes, LocalDate curveDate) {
+        return withFillCurve(dbCurve, quotes, fill -> getMarketQuotes(fill, curveDate));
     }
 
     private List<MarketQuote> withFillCurve(YieldCurveEntity dbCurve, List<MarketQuote> quotes,
@@ -208,6 +211,9 @@ public class YieldCurveBuilder {
         List<MarketQuote> fillQuotes = fill == null ? null : fillSource.apply(fill);
         if (fillQuotes == null || fillQuotes.isEmpty()) {
             return quotes;
+        }
+        if (quotes.stream().anyMatch(q -> q.nodeType() == org.softcaster.engine.enums.CurveNodeType.FUTURE)) {
+            return withFuturesFill(fillCode, quotes, withFillCurve(fill, fillQuotes, fillSource));
         }
         // primo swap / OIS della curva, in mesi
         MarketQuote firstLong = quotes.stream()
@@ -240,6 +246,26 @@ public class YieldCurveBuilder {
     }
 
     /**
+     * Curva di future a tre mesi: dalla curva di supporto (gia' completata con
+     * la sua, es. FMIRS con EURIBOR) il deposito a 3 mesi, lo stesso indice dei
+     * future, e gli swap, che la allungano oltre l'ultimo future tolta la
+     * differenza tra i due indici (CurveBootstrapper). I depositi di altre
+     * durate sono altri indici e non entrano.
+     */
+    private static List<MarketQuote> withFuturesFill(String fillCode, List<MarketQuote> quotes, List<MarketQuote> fillQuotes) {
+        List<MarketQuote> merged = new ArrayList<>(quotes);
+        for (MarketQuote f : fillQuotes) {
+            boolean deposit = f.nodeType() == org.softcaster.engine.enums.CurveNodeType.MONEY_MARKET
+                    && f.tenorOffset().offsetType() == OffsetType.MONTHS && f.tenorOffset().step() == 3;
+            if (deposit || f.nodeType() == org.softcaster.engine.enums.CurveNodeType.SWAP) {
+                merged.add(new MarketQuote(fillCode + FILL_SEPARATOR + f.symbol(), f.tenorOffset(), f.rate(), f.daycount(),
+                        f.compounding(), f.nodeType()));
+            }
+        }
+        return merged;
+    }
+
+    /**
      * Scadenza indicativa in giorni per confrontare i tenor (1Y = 365, 6M =
      * 180, 1W = 7): non serve alle date, solo all'ordinamento e ai doppioni.
      */
@@ -253,10 +279,19 @@ public class YieldCurveBuilder {
         };
     }
 
-    private MarketQuote getMarketQuote(YieldCurveItem item) {
+    /**
+     * L'inizio di un future e' una data fissa, salvata come giorni dalla data
+     * dei prezzi: se la curva si costruisce in un altro giorno (es. la mattina
+     * dopo, con i prezzi della sera prima) i giorni si ricontano.
+     */
+    private MarketQuote getMarketQuote(YieldCurveItem item, LocalDate curveDate) {
 
         OffsetType offsetType = OffsetType.fromId(item.getOffsetType());
-        Offset offset = new Offset(item.getOffsetValue(), offsetType);
+        long step = item.getOffsetValue();
+        if (item.getNodeType() == org.softcaster.engine.enums.CurveNodeType.FUTURE && item.getPriceDate() != null) {
+            step -= ChronoUnit.DAYS.between(item.getPriceDate(), curveDate);
+        }
+        Offset offset = new Offset(step, offsetType);
         MarketQuote marketQuote = new MarketQuote(item.getRic(), offset, item.getBid(),
                 item.getDaycount(), item.getCompounding(), item.getNodeType());
         return marketQuote;
@@ -291,7 +326,7 @@ public class YieldCurveBuilder {
         return newInput;
     }
 */
-    public List<MarketQuote> getNewInput(String curveId) {
+    public List<MarketQuote> getNewInput(String curveId, LocalDate curveDate) {
         List<MarketQuote> newInput = null;
         // Recupero yield curve
         YieldCurveEntity dbCurve = yieldCurveEntityDAO.findByCode(curveId);
@@ -300,7 +335,7 @@ public class YieldCurveBuilder {
             newInput = new ArrayList<>();
             MarketQuote marketQuote;
             for (YieldCurveItem item : existingDbItems) {
-                marketQuote = getMarketQuote(item);
+                marketQuote = getMarketQuote(item, curveDate);
                 if (marketQuote != null) {
                     newInput.add(marketQuote);
                 }
@@ -317,12 +352,12 @@ public class YieldCurveBuilder {
     private List<MarketQuote> getMarketQuotes(YieldCurveEntity dbCurve, LocalDate officialDate, boolean officialOnly) {
         List<YieldCurveItem> official = officialYieldCurveItemDAO.findItems(dbCurve.getIdYieldCurve(), officialDate);
         if (!official.isEmpty()) {
-            return official.stream().map(this::getMarketQuote).collect(Collectors.toCollection(ArrayList::new));
+            return official.stream().map(i -> getMarketQuote(i, officialDate)).collect(Collectors.toCollection(ArrayList::new));
         }
         if (officialOnly) {
             throw new OfficialRatesMissingException(dbCurve.getCode(), officialDate);
         }
-        return getMarketQuotes(dbCurve);
+        return getMarketQuotes(dbCurve, officialDate);
     }
 
     /**
@@ -334,7 +369,7 @@ public class YieldCurveBuilder {
         return yc != null && !officialYieldCurveItemDAO.findItems(yc.getIdYieldCurve(), officialDate).isEmpty();
     }
 
-    public List<MarketQuote> getMarketQuotes(YieldCurveEntity dbCurve) {
+    public List<MarketQuote> getMarketQuotes(YieldCurveEntity dbCurve, LocalDate curveDate) {
         List<MarketQuote> newInput = null;
         // Recupero yield curve
         if (dbCurve != null && dbCurve.getItems() != null) {
@@ -342,7 +377,7 @@ public class YieldCurveBuilder {
             newInput = new ArrayList<>();
             MarketQuote marketQuote;
             for (YieldCurveItem item : existingDbItems) {
-                marketQuote = getMarketQuote(item);
+                marketQuote = getMarketQuote(item, curveDate);
                 if (marketQuote != null) {
                     newInput.add(marketQuote);
                 }
@@ -387,6 +422,9 @@ public class YieldCurveBuilder {
                         existingItem.setAsk(node.mq().rate());
                         existingItem.setBid(node.mq().rate());
                         existingItem.setPriceDate(priceDate);
+                        // l'inizio di un future si avvicina ogni giorno
+                        existingItem.setOffsetValue((short) node.mq().tenorOffset().step());
+                        existingItem.setOffsetType((short) node.mq().tenorOffset().offsetType().getId());
                         updatedItems.add(existingItem);
                     } else {
                         // Il nodo è nuovo: crea una nuova entità (INSERT)

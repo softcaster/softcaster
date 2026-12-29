@@ -46,6 +46,7 @@ import org.softcaster.easy_pricer_mds.view.FxOptPanel;
 import org.softcaster.easy_pricer_mds.view.HomePanel;
 import org.softcaster.easy_pricer_mds.view.IssuerLinkPanel;
 import org.softcaster.easy_pricer_mds.view.MmFutPanel;
+import org.softcaster.easy_pricer_mds.view.ExpiredInstrumentPanel;
 import org.softcaster.easy_pricer_mds.view.OfficialPricePanel;
 import org.softcaster.easy_pricer_mds.view.RefIndexDefPanel;
 import org.softcaster.easy_pricer_mds.view.RefIndexPanel;
@@ -226,6 +227,10 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case BATCH_SEC_IMPORT -> {
                                 cl.show(mainPanel, AppCard.BATCH_SEC_IMPORT_CARD.name());
                                 currentCard = AppCard.BATCH_SEC_IMPORT_CARD;
+                            }
+                            case BATCH_EXPIRED -> {
+                                cl.show(mainPanel, AppCard.BATCH_EXPIRED_CARD.name());
+                                currentCard = AppCard.BATCH_EXPIRED_CARD;
                             }
                             case TP_CONVERTER -> {
                                 showTPConverter();
@@ -522,6 +527,8 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.BATCH_SEC_IMPORT_CARD, securityImportPanel);
         JPanel refIndexDefPanel = new RefIndexDefPanel(mDSFacade);
         cardMap.put(AppCard.REF_INDEX_DEFINE_CARD, refIndexDefPanel);
+        JPanel expiredPanel = new ExpiredInstrumentPanel(mDSFacade);
+        cardMap.put(AppCard.BATCH_EXPIRED_CARD, expiredPanel);
 
         // 2. Aggiunge al mainPanel assegnando un nome (la "Chiave" della Card)
         mainPanel.add(defaultPanel, AppCard.DEFAULT_CARD.name());
@@ -550,6 +557,7 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(acDcBcyLinkPanel, AppCard.AC_DC_BCY_LINK_CARD.name());
         mainPanel.add(securityImportPanel, AppCard.BATCH_SEC_IMPORT_CARD.name());
         mainPanel.add(refIndexDefPanel, AppCard.REF_INDEX_DEFINE_CARD.name());
+        mainPanel.add(expiredPanel, AppCard.BATCH_EXPIRED_CARD.name());
 
         // 3. Mostra la card iniziale
         CardLayout cl = (CardLayout) mainPanel.getLayout();

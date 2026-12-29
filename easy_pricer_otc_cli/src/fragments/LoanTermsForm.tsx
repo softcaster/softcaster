@@ -3,16 +3,14 @@ import { Button } from 'primereact/button';
 import { Calendar } from 'primereact/calendar';
 import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
-import { fetchCurrencies, fetchRefRateIndexes } from '../api/services';
-import type { CurrencyDto, LoanFeeInput, Option } from '../api/types';
+import { fetchCurrencies } from '../api/services';
+import type { CurrencyDto, LoanFeeInput } from '../api/types';
 import { CurveDropdown } from '../components/CurveDropdown';
+import { IndexDropdown } from '../components/IndexDropdown';
 import { Choice, Field, FormTabs, Grid, NumberInput, type TabDef } from '../components/ui';
 import { useEnums } from '../model/enums';
 import type { LoanFormState } from '../model/loanForm';
 import { RATE_TYPES } from '../model/options';
-
-// indice scelto per codice e scadenza (es. "EURIBOR 6M")
-const indexKey = (code: string, months: number): string => (code ? `${code} ${months}M` : '');
 
 /**
  * Form a schede di un mutuo: termini, tasso variabile, spese, registrazione
@@ -40,17 +38,11 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
     const floating = value.rateType === 'FLOATING';
     const enums = useEnums('amortizationSchedule', 'loanFrequency', 'daycountBasis', 'rollConvention', 'loanFeeType', 'feeBasis', 'feeTiming');
     const [currencies, setCurrencies] = useState<CurrencyDto[]>([]);
-    const [indexes, setIndexes] = useState<Option[]>([]);
 
     useEffect(() => {
         fetchCurrencies()
             .then((list) => setCurrencies([...list].sort((a, b) => a.isoCode.localeCompare(b.isoCode))))
             .catch(() => setCurrencies([]));
-        // solo scadenze in mesi: overnight e settimanali non hanno indexMonths
-        fetchRefRateIndexes()
-            .then((list) => setIndexes(list.filter((i) => /^\d+M$/.test(i.tenor ?? ''))
-                .map((i) => ({ label: i.description ?? `${i.code} ${i.tenor}`, value: `${i.code} ${i.tenor}` }))))
-            .catch(() => setIndexes([]));
     }, []);
 
     // valute dell'anagrafica; quella del form resta visibile anche se la lista non e' caricata
@@ -58,14 +50,6 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
         ? currencies
         : [{ idCurrency: 0, isoCode: value.currency, description: null }, ...currencies])
         .map((c) => ({ label: c.isoCode, value: c.isoCode }));
-
-    // come per le valute, l'indice del form resta visibile
-    const index = indexKey(value.indexCode, value.indexMonths);
-    const indexOptions = !index || indexes.some((o) => o.value === index) ? indexes : [{ label: index, value: index }, ...indexes];
-    const setIndex = (key: string | null) => {
-        const m = /^(.*) (\d+)M$/.exec(key ?? '');
-        onChange({ ...value, indexCode: m ? m[1] : '', indexMonths: m ? Number(m[2]) : 6 });
-    };
 
     const terms = (
         <Grid>
@@ -118,8 +102,8 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
     const floatingTerms = (
         <Grid>
             <Field label="Index" col={3} hint="Optional; needed for the fixings of the end of day">
-                <Dropdown value={index || null} options={indexOptions} disabled={readOnly} showClear placeholder="No index"
-                    onChange={(e) => setIndex(e.value ?? null)} />
+                <IndexDropdown code={value.indexCode} months={value.indexMonths} disabled={readOnly}
+                    onChange={(indexCode, months) => onChange({ ...value, indexCode, indexMonths: months ?? 6 })} />
             </Field>
             <Field label="Spread %" col={3}>
                 <NumberInput value={value.spreadPct} disabled={readOnly} onChange={(v) => set('spreadPct', v)} digits={4} />

@@ -359,6 +359,7 @@ export interface IrsLegInput {
     rollConvention: string;
     spread?: number | null;             // decimale
     indexCode?: string;
+    indexMonths?: number | null;        // vuota = il periodo della gamba
     fixingLagDays?: number | null;
     projectionCurve?: string;           // vuota = curva di default
     currentIndexFixing?: number | null; // decimale, senza spread

@@ -38,10 +38,16 @@ import org.softcaster.engine.enums.TypeOfInterest;
  *
  * Sconto: curva indicata, altrimenti DISCOUNT di ac_dc_bcy_link per (asset
  * class, valuta). Proiezione di una gamba variabile: curva indicata, poi quella
- * dell'anagrafica (projection_curve), poi PROJECTION di ac_dc_bcy_link.
+ * dell'anagrafica (projection_curve), poi quella del suo indice
+ * (ref_rate_index.projection_curve, es. EURIBOR_3M), poi PROJECTION di
+ * ac_dc_bcy_link.
  *
- * Fuori perimetro, con errore esplicito: floor e cap, periodi spezzati, indici
- * overnight (la durata dell'indice deve coincidere con il periodo).
+ * La durata dell'indice puo' essere diversa dal periodo della gamba (coerenza
+ * lasciata all'utente): si fissa una volta sola, all'inizio del periodo, e il
+ * tasso vale per tutto il periodo, senza capitalizzazione.
+ *
+ * Fuori perimetro: floor e cap, periodi spezzati (errore esplicito), indici
+ * overnight.
  *
  * Creato come @Bean in MdsCoreAutoConfiguration.
  */
@@ -120,10 +126,6 @@ public class IrsCalculator {
         }
         if (terms.getFloor() != null || terms.getCap() != null) {
             throw new IllegalArgumentException(leg.getDescription() + ": floor and cap are not supported");
-        }
-        if (terms.getIndexMonths() != months(irs.frequency(leg))) {
-            throw new IllegalArgumentException(leg.getDescription() + ": index tenor of " + terms.getIndexMonths()
-                    + " months does not match the " + irs.frequency(leg).getDescription().toLowerCase() + " frequency");
         }
     }
 
@@ -237,7 +239,11 @@ public class IrsCalculator {
         if (!blank(requested)) {
             return requested;
         }
-        Integer curveId = irs.floatingTerms(leg).getProjectionCurveId();
+        FloatingRateTerms terms = irs.floatingTerms(leg);
+        Integer curveId = terms.getProjectionCurveId();
+        if (curveId == null && terms.getProjectionIndex() != null) {
+            curveId = terms.getProjectionIndex().getProjectionCurveId();
+        }
         return curveId != null ? yieldCurveEntityDAO.getCodeFromId(curveId) : linkedCurveCode(irs, CurveRole.PROJECTION);
     }
 

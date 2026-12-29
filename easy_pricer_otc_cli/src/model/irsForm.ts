@@ -13,6 +13,8 @@ export interface IrsLegForm {
     rollConvention: string;
     spreadBp: number | null;
     indexCode: string;
+    /** scadenza dell'indice, indipendente dalla frequenza; null senza indice */
+    indexMonths: number | null;
     fixingLagDays: number | null;
     projectionCurve: string;
     currentFixingPct: number | null;
@@ -45,11 +47,11 @@ export const newIrsForm = (): IrsFormState => ({
     description: '',
     leg1: {
         rateType: 'FIXED', ratePct: 3, frequency: 'ANNUAL', daycount: 'EUR_30_360', rollConvention: 'FORWARD-MODIFIED',
-        spreadBp: 0, indexCode: '', fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
+        spreadBp: 0, indexCode: '', indexMonths: null, fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
     },
     leg2: {
         rateType: 'FLOATING', ratePct: null, frequency: 'SEMI-ANNUAL', daycount: 'ACT_360', rollConvention: 'FORWARD-MODIFIED',
-        spreadBp: 0, indexCode: 'EURIBOR', fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
+        spreadBp: 0, indexCode: 'EURIBOR', indexMonths: 6, fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
     },
     valuationDate: null,
     discountCurve: '',
@@ -64,6 +66,7 @@ const legFromDto = (dto: IrsLegDto): IrsLegForm => ({
     // arrotondato: 0.0007 * 10000 non e' esattamente 7
     spreadBp: dto.spread === null ? 0 : Math.round(dto.spread * 1e8) / 1e4,
     indexCode: dto.indexCode ?? '',
+    indexMonths: dto.indexCode ? dto.indexMonths : null,
     fixingLagDays: dto.fixingLagDays ?? 2,
     projectionCurve: dto.projectionCurve ?? '',
     currentFixingPct: null,
@@ -92,6 +95,7 @@ const legRequest = (l: IrsLegForm): IrsLegInput => ({
     ...(l.rateType === 'FLOATING' ? {
         spread: (l.spreadBp ?? 0) / 10000,
         indexCode: l.indexCode || undefined,
+        indexMonths: l.indexCode ? l.indexMonths : undefined,
         fixingLagDays: l.fixingLagDays,
         projectionCurve: l.projectionCurve || undefined,
         currentIndexFixing: fromPercent(l.currentFixingPct),

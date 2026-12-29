@@ -23,8 +23,8 @@ public interface OfficialYieldCurveItemRepository extends JpaRepository<Official
      * posizione e i loro sottostanti, quelle collegate all'emittente o ad asset
      * class e valuta per lo sconto (CurveRole.DISCOUNT = 1; le basi per le curve
      * a spread), quelle dei cambi, degli indici e di proiezione dei tassi
-     * variabili (per una gamba di uno swap senza curva propria, quella collegata
-     * con CurveRole.PROJECTION = 2), e le curve di supporto (fill_curve) di tutte
+     * variabili (per una gamba di uno swap senza curva propria, quella del suo
+     * indice o quella collegata con CurveRole.PROJECTION = 2), e le curve di supporto (fill_curve) di tutte
      * queste.
      */
     @Query(value = """
@@ -63,17 +63,19 @@ public interface OfficialYieldCurveItemRepository extends JpaRepository<Official
                   where f.projection_curve is not null
             union select f.projection_curve from instruments i join flt_loan_master_data f on f.id_master_data = i.id
                   where f.projection_curve is not null
-            union select coalesce(s.projection_curve, l.yield_curve) from instruments i
+            union select coalesce(s.projection_curve, x.projection_curve, l.yield_curve) from instruments i
                   join irs_master_data s on s.id_master_data = i.id
                   join cash_flow_master_data c on c.id_master_data = i.id and c.type_of_interest = 2
                   join master_data md on md.id_master_data = i.id
+                  left join ref_rate_index x on x.ref_rate_index_id = s.projection_index
                   left join ac_dc_bcy_link l on l.asset_class = md.asset_class and l.currency = md.currency and l.curve_role = 2
-                  where coalesce(s.projection_curve, l.yield_curve) is not null
-            union select coalesce(s.projection_curve_leg2, l.yield_curve) from instruments i
+                  where coalesce(s.projection_curve, x.projection_curve, l.yield_curve) is not null
+            union select coalesce(s.projection_curve_leg2, x.projection_curve, l.yield_curve) from instruments i
                   join irs_master_data s on s.id_master_data = i.id and s.type_of_interest_leg2 = 2
                   join master_data md on md.id_master_data = i.id
+                  left join ref_rate_index x on x.ref_rate_index_id = s.projection_index_leg2
                   left join ac_dc_bcy_link l on l.asset_class = md.asset_class and l.currency = md.currency and l.curve_role = 2
-                  where coalesce(s.projection_curve_leg2, l.yield_curve) is not null),
+                  where coalesce(s.projection_curve_leg2, x.projection_curve, l.yield_curve) is not null),
         needed as (
             select id from used
             union select y.fill_curve from needed n join yield_curve y on y.id_yield_curve = n.id where y.fill_curve is not null)

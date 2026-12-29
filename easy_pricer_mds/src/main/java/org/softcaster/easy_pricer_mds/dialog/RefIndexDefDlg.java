@@ -13,6 +13,7 @@ import org.softcaster.core.data.Currency;
 import org.softcaster.core.data.MarketQuoteDefinition;
 import org.softcaster.core.data.RefRateIndex;
 import org.softcaster.core.data.RefRateIndexDAO;
+import org.softcaster.core.data.YieldCurveEntity;
 import org.softcaster.easy_pricer_mds.MDSFacade;
 import org.softcaster.easy_pricer_mds.bean.RefIndexBean;
 import org.softcaster.engine.enums.DaycountBasis;
@@ -69,6 +70,8 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
         txtDescription = new javax.swing.JTextField();
         jLabel9 = new javax.swing.JLabel();
         cbQuoteDefinition = new javax.swing.JComboBox<>();
+        jLabel10 = new javax.swing.JLabel();
+        cbProjectionCurve = new javax.swing.JComboBox<>();
         btnPanel = new javax.swing.JPanel();
         btnSave = new javax.swing.JButton();
         btnCancel = new javax.swing.JButton();
@@ -202,12 +205,32 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
         gridBagConstraints.gridy = 5;
-        gridBagConstraints.gridwidth = 3;
+        gridBagConstraints.gridwidth = 2;
         gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
         gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
         gridBagConstraints.weightx = 1.0;
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         detailPanel.add(cbQuoteDefinition, gridBagConstraints);
+
+        jLabel10.setText("Projection Curve");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 4;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        detailPanel.add(jLabel10, gridBagConstraints);
+
+        cbProjectionCurve.setToolTipText("Empty = curve configured for asset class and currency");
+        gridBagConstraints = new java.awt.GridBagConstraints();
+        gridBagConstraints.gridx = 2;
+        gridBagConstraints.gridy = 5;
+        gridBagConstraints.fill = java.awt.GridBagConstraints.HORIZONTAL;
+        gridBagConstraints.anchor = java.awt.GridBagConstraints.WEST;
+        gridBagConstraints.weightx = 1.0;
+        gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
+        detailPanel.add(cbProjectionCurve, gridBagConstraints);
 
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 0;
@@ -272,11 +295,13 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
     private javax.swing.JButton btnSave;
     private javax.swing.JComboBox<Currency> cbCurrency;
     private javax.swing.JComboBox<DaycountBasis> cbDaycount;
+    private javax.swing.JComboBox<YieldCurveEntity> cbProjectionCurve;
     private javax.swing.JComboBox<MarketQuoteDefinition> cbQuoteDefinition;
     private javax.swing.JComboBox<Tenor> cbTenor;
     private javax.swing.JPanel detailPanel;
     private javax.swing.Box.Filler filler1;
     private javax.swing.Box.Filler filler2;
+    private javax.swing.JLabel jLabel10;
     private javax.swing.JLabel jLabel11;
     private javax.swing.JLabel jLabel12;
     private javax.swing.JLabel jLabel13;
@@ -299,6 +324,7 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
             cbCurrency.setSelectedItem(bean.getIndex().getCurrency());
             cbTenor.setSelectedItem(bean.getIndex().getTenor());
             cbQuoteDefinition.setSelectedItem(bean.getIndex().getMarketQuoteDefinition());
+            selectProjectionCurve(bean.getIndex().getProjectionCurveId());
         } else {
             // nuovo indice: nessun valore proposto, vanno scelti tutti
             cbDaycount.setSelectedItem(null);
@@ -313,6 +339,25 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
         setUpDaycountCombo();
         setUpTenorCombo();
         setUpQuoteDefinitionCombo();
+        setUpProjectionCurveCombo();
+    }
+
+    // prima voce vuota: curva configurata per asset class e valuta
+    private void setUpProjectionCurveCombo() {
+        List<YieldCurveEntity> curves = new ArrayList<>();
+        curves.add(null);
+        curves.addAll(mDSFacade.getYieldCurveDAO().findAll());
+        cbProjectionCurve.setModel(new DefaultComboBoxModel<>(curves.toArray(YieldCurveEntity[]::new)));
+    }
+
+    private void selectProjectionCurve(Integer curveId) {
+        for (int i = 1; i < cbProjectionCurve.getItemCount(); i++) {
+            if (cbProjectionCurve.getItemAt(i).getIdYieldCurve().equals(curveId)) {
+                cbProjectionCurve.setSelectedIndex(i);
+                return;
+            }
+        }
+        cbProjectionCurve.setSelectedIndex(0);
     }
 
     // Una serie appartiene a un solo indice (uq_ref_rate_index_quote_definition):
@@ -348,6 +393,7 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
         Currency currency = (Currency) cbCurrency.getSelectedItem();
         Tenor tenor = (Tenor) cbTenor.getSelectedItem();
         MarketQuoteDefinition quoteDefinition = (MarketQuoteDefinition) cbQuoteDefinition.getSelectedItem();
+        YieldCurveEntity projectionCurve = (YieldCurveEntity) cbProjectionCurve.getSelectedItem();
 
         if (code.isEmpty() || description.isEmpty()) {
             showError("Please enter code and description.", "Validation Error");
@@ -385,6 +431,7 @@ public class RefIndexDefDlg extends javax.swing.JDialog {
             index.setCurrency(currency);
             index.setTenor(tenor);
             index.setMarketQuoteDefinition(quoteDefinition);
+            index.setProjectionCurveId(projectionCurve == null ? null : projectionCurve.getIdYieldCurve());
             dao.saveOrUpdate(index);
             return true;
         } catch (Exception e) {
