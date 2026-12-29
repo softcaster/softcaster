@@ -14,6 +14,7 @@ import org.softcaster.core.data.CashFlowItem;
 import org.softcaster.core.data.FltSecurityMasterData;
 import org.softcaster.core.data.RefRateIndex;
 import org.softcaster.engine.enums.CashFlowStatus;
+import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.CouponProjectionMethod;
 import org.softcaster.engine.enums.FixingDayType;
 import org.softcaster.engine.enums.TypeOfInterest;
@@ -112,6 +113,12 @@ public final class FltBondDlg extends BondDlg {
         } else {
             return CashFlowStatus.RECORDED;
         }
+    }
+
+    // Titoli variabili (CCT): cedola sui giorni effettivi, con il daycount del rateo
+    @Override
+    protected DaycountBasis couponDaycount() {
+        return selectedAccrualDaycount();
     }
 
     @Override

@@ -25,6 +25,7 @@ import org.softcaster.engine.analytics.FRBPricer;
 import org.softcaster.engine.analytics.XRBPricer;
 import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.curve.DiscountCurve;
+import org.softcaster.engine.curve.YieldCurve;
 import org.softcaster.engine.dto.CashFlowAnalytics;
 import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.FRBInput;
@@ -32,7 +33,10 @@ import org.softcaster.engine.dto.FRBResult;
 import org.softcaster.engine.dto.FloatingCouponSpec;
 import org.softcaster.engine.dto.XRBInput;
 import org.softcaster.engine.dto.XRBResult;
+import org.softcaster.engine.enums.Compounding;
+import org.softcaster.engine.enums.CouponProjectionMethod;
 import org.softcaster.engine.enums.CurveRole;
+import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.YieldConvention;
 import org.springframework.stereotype.Service;
 
@@ -186,6 +190,9 @@ public class CashFlowInstrumentCalculator {
         Objects.requireNonNull(request.referenceDate, "referenceDate");
         Objects.requireNonNull(request.referencePrice, "referencePrice");
         SecurityMasterData smd = loadSecurity(request.isin);
+        if (smd instanceof FltSecurityMasterData flt) {
+            return fltValuation(request, flt);
+        }
         XRBInput input = getXRBInput(request.referenceDate, request.referencePrice, smd,
                 request.yieldConvention);
         XRBResult result = fixedIncomeValuation(input);
@@ -197,10 +204,54 @@ public class CashFlowInstrumentCalculator {
         response.dv01 = a.dv01();
         response.modifiedDuration = a.modifiedDuration();
         response.yieldToMaturity = a.yield();
-        addTheoreticalPrice(request, smd, response);
+        addTheoreticalPrice(request, smd, fixedSchedule(smd), response);
         // Restano null (non calcolati per un fixed rate bond):
         // macaulayDuration, discountMargin, marginDuration, presentValue,
         // shortBondYield, yieldToMaturityPV.
+        return response;
+    }
+
+    /**
+     * Titolo a tasso variabile: le cedole future vengono dalla curva indicata
+     * (projectionCurve) o, se vuota, da quella in anagrafica; lo sconto del
+     * prezzo teorico e' quello dei titoli a tasso fisso. Rendimento, duration e
+     * DV01 sono sui flussi proiettati, a cedole ferme.
+     */
+    private PricingResponse fltValuation(PricingRequest request, FltSecurityMasterData flt) {
+        requireCashFlows(flt);
+        if (flt.getSpread() == null || flt.getIndexMonths() == null || flt.getFixingLagDays() == null) {
+            throw new IllegalArgumentException("Spread, index tenor or fixing lag missing for " + flt.getCode());
+        }
+        LocalDate valuationDate = valuationDate(flt, request.referenceDate);
+        String curveCode = request.projectionCurve == null || request.projectionCurve.isBlank()
+                ? fltHelper.projectionCurveCode(flt) : request.projectionCurve;
+        if (curveCode == null) {
+            throw new IllegalArgumentException("No projection curve linked to " + flt.getCode() + ": choose one");
+        }
+        // le cedole non contengono il rischio emittente: niente curve con spread
+        if (!(loadCurve(curveCode, valuationDate) instanceof YieldCurve projectionCurve)) {
+            throw new IllegalArgumentException("Curve " + curveCode + " includes a credit spread: it cannot project the coupons");
+        }
+        double referenceRate = request.referenceRate != null ? request.referenceRate
+                : projectionCurve.getForwardRate(valuationDate, valuationDate.plusMonths(flt.getIndexMonths()),
+                        DaycountBasis.ACT_360, Compounding.SIMPLE);
+        CashFlowSchedule schedule = new CashFlowSchedule(fltHelper.project(flt, projectionCurve), flt.getAccrualDaycount(),
+                flt.getFrequency(), flt.getCompounding());
+        FRBResult result = fltIncomeValuation(new FRBInput(flt.getCode(), valuationDate, request.referencePrice, schedule,
+                new FloatingCouponSpec(referenceRate, flt.getSpread(), CouponProjectionMethod.FORWARD_CURVE, curveCode, null)));
+        CashFlowAnalytics a = result.analytics();
+
+        PricingResponse response = new PricingResponse();
+        response.accruedInterest = a.accruedInterest();
+        response.yieldToMaturity = a.yield();
+        response.modifiedDuration = a.modifiedDuration();
+        response.dv01 = a.dv01();
+        response.discountMargin = result.discountMargin();
+        response.marginDuration = result.marginDuration();
+        response.realMarginDuration = result.realMarginDuration();
+        response.projectionCurve = curveCode;
+        response.referenceRate = referenceRate;
+        addTheoreticalPrice(request, flt, schedule, response);
         return response;
     }
 
@@ -209,41 +260,46 @@ public class CashFlowInstrumentCalculator {
      * vuota, su quella DISCOUNT collegata al titolo, la stessa del MtM. Con la
      * curva collegata mancante o non disponibile il resto della valutazione
      * vale comunque e il prezzo teorico resta null; una curva indicata e non
-     * utilizzabile e' invece un errore. Non calcolato per i titoli a tasso
-     * variabile, come nel MtM.
+     * utilizzabile e' invece un errore.
      */
-    private void addTheoreticalPrice(PricingRequest request, SecurityMasterData smd, PricingResponse response) {
-        if (smd instanceof FltSecurityMasterData) {
-            return;
-        }
+    private void addTheoreticalPrice(PricingRequest request, SecurityMasterData smd, CashFlowSchedule schedule,
+            PricingResponse response) {
         if (request.yieldCurve != null && !request.yieldCurve.isBlank()) {
-            setTheoreticalPrice(request, smd, request.yieldCurve, response);
+            setTheoreticalPrice(request, smd, schedule, request.yieldCurve, response);
             return;
         }
         try {
             String linked = acDcBcyLinkDAO.findCurveCode(smd, CurveRole.DISCOUNT).orElse(null);
             if (linked != null) {
-                setTheoreticalPrice(request, smd, linked, response);
+                setTheoreticalPrice(request, smd, schedule, linked, response);
             }
         } catch (RuntimeException e) {
             log.warn("Theoretical price of {} not calculated: {}", smd.getCode(), e.getMessage());
         }
     }
 
-    private void setTheoreticalPrice(PricingRequest request, SecurityMasterData smd, String curveCode,
-            PricingResponse response) {
+    /**
+     * Curva dalla cache, utilizzabile alla data di regolamento.
+     */
+    private DiscountCurve loadCurve(String curveCode, LocalDate valuationDate) {
         DiscountCurve curve;
         try {
             curve = marketDataService.getDiscountCurve(curveCode);
         } catch (MarketDataNotFoundException e) {
             throw new NoSuchElementException(e.getMessage());
         }
-        LocalDate valuationDate = valuationDate(smd, request.referenceDate);
         if (curve.getValuationDate().isAfter(valuationDate)) {
             throw new IllegalArgumentException("Curve " + curveCode + " is dated " + curve.getValuationDate()
                     + ", after the settlement date " + valuationDate);
         }
-        double price = calculatePrice(smd, request.referenceDate, curve);
+        return curve;
+    }
+
+    private void setTheoreticalPrice(PricingRequest request, SecurityMasterData smd, CashFlowSchedule schedule,
+            String curveCode, PricingResponse response) {
+        LocalDate valuationDate = valuationDate(smd, request.referenceDate);
+        double price = xrbPricer.calculatePrice(schedule.flows(), loadCurve(curveCode, valuationDate), valuationDate,
+                schedule.daycount(), schedule.frequency());
         if (!Double.isFinite(price)) {
             throw new IllegalArgumentException("No theoretical price of " + smd.getCode() + " on curve " + curveCode);
         }

@@ -11,7 +11,8 @@ export interface PricingRequest {
     // bond
     yieldCurve?: string;       // curva di sconto del prezzo teorico; vuota = quella collegata al titolo
     fullCalc?: boolean;
-    referenceRate?: number;    // floating rate bond
+    projectionCurve?: string;  // floating rate bond: curva delle cedole future; vuota = quella in anagrafica
+    referenceRate?: number;    // floating rate bond: indice corrente (decimale); vuoto = dalla curva di proiezione
     // forward / future
     domesticRate?: number;     // bond future: tasso repo se domesticRCurve e' vuota
     domesticRCurve?: string;
@@ -48,6 +49,9 @@ export interface PricingResponse {
     discountMargin?: number;
     shortBondYield?: number;
     marginDuration?: number;
+    realMarginDuration?: number; // floating rate bond: sensibilita' ai tassi (cedole e sconto insieme)
+    projectionCurve?: string;    // floating rate bond: curva usata per le cedole future
+    referenceRate?: number;      // floating rate bond: indice usato per il discount margin
     // forward / future
     theoreticalPrice?: number;
     forwardPoints?: number;
@@ -407,5 +411,6 @@ export interface SecurityMasterDataDto extends MasterDataDto {
     country: string;
     firstCouponPaymentDate: Date;
     firstCouponRate: number;
+    spread?: number | null;    // solo tasso variabile, decimale
 }
 

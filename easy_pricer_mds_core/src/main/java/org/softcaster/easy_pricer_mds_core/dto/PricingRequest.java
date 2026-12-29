@@ -27,7 +27,11 @@ public class PricingRequest implements Serializable {
     // curva di sconto del prezzo teorico; vuota = quella collegata al titolo
     public String yieldCurve = "";
     public boolean fullCalc = false;
-    public Double referenceRate = null; // valido per FRB
+    // floating rate bond: curva delle cedole future; vuota = quella in anagrafica
+    public String projectionCurve = "";
+    // floating rate bond: livello corrente dell'indice (decimale) per il discount margin;
+    // null = letto dalla curva di proiezione
+    public Double referenceRate = null;
     // convenzione di yield / duration / DV01; null = ANNUAL (rendimento effettivo, come Borsa Italiana)
     public YieldConvention yieldConvention = null;
 

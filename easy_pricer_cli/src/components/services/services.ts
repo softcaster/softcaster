@@ -1607,6 +1607,15 @@ export const fetchXRBMasterDataDto2 = async (): Promise<SecurityMasterDataDto[]>
     }
 };
 
+export const fetchFRBMasterDataDto2 = async (): Promise<SecurityMasterDataDto[]> => {
+    try {
+        return await apiRequest<SecurityMasterDataDto[]>('/security_master_data/r11/FRB', 'GET');
+    } catch (error) {
+        console.error('Failed to fetch master data:', error);
+        return [];
+    }
+};
+
 export const fetchXRNMasterDataDto = async (): Promise<GenericMasterDataDto[]> => {
     return fetchMasterDataDto('XRN');
 };

@@ -11,6 +11,7 @@ export const BondView = lazy(() => import('../components/views/BondView.tsx'));
 export const FltBondView = lazy(() => import('../components/views/FltBondView.tsx'));
 export const XNoteView = lazy(() => import('../components/views/XNoteView'));
 export const BondPView = lazy(() => import('../components/views/BondPView'));
+export const FltBondPView = lazy(() => import('../components/views/FltBondPView'));
 export const BondFutureView = lazy(() => import('../components/views/BondFutureView'));
 export const BondFuturePView = lazy(() => import('../components/views/BondFuturePView.tsx'));
 export const BasisTradeView = lazy(() => import('../components/views/BasisTradeView.tsx'));
@@ -98,6 +99,7 @@ export const navigationNodes: TreeNode[] = [
         //icon: 'pi pi-fw pi-briefcase',
         children: [
           { key: 'bond-p-key', label: 'X Bonds', /*icon: 'pi pi-fw pi-building',*/ data: '/bond-p' },
+          { key: 'fbond-p-key', label: 'F Bonds', data: '/fbond-p' },
           { key: 'xnote-p-key', label: 'X Rate notes', /*icon: 'pi pi-fw pi-building',*/ data: '/xnote' },
           { key: 'bondfuture-p-key', label: 'Bond Futures', /*icon: 'pi pi-fw pi-building',*/ data: '/bondfuture-p' },
           { key: 'basistrade-p-key', label: 'Basis Trade', data: '/basis-trade' }

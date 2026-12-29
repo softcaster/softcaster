@@ -35,6 +35,11 @@ public class PricingResponse implements Serializable {
     public Double discountMargin = null;
     public Double shortBondYield = null;
     public Double marginDuration = null;
+    // sensibilita' ai tassi: cedole e sconto si muovono insieme (circa il tempo al prossimo fixing)
+    public Double realMarginDuration = null;
+    // curva delle cedole future e livello dell'indice usati (indicati o del titolo)
+    public String projectionCurve = null;
+    public Double referenceRate = null;
     public List<AmortizedCostPeriod> acpList = null;
 
     // -- forward / future

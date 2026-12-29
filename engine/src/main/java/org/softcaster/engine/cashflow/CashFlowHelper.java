@@ -67,20 +67,15 @@ public final class CashFlowHelper {
                 .filter(cf -> !valuationDate.isBefore(cf.accrualStart()) && valuationDate.isBefore(cf.accrualEnd()))
                 .findFirst()
                 .map(cf -> {
+                    // Quota della cedola in proporzione ai giorni effettivi del periodo.
+                    // BTP (ACT/ACT ICMA): cedola = tasso / frequenza.
+                    // CCT (ACT/360): la cedola del piano e' gia' tasso x giorni / 360,
+                    // quindi il rateo risulta tasso x giorni maturati / 360.
+                    // ATTENZIONE: anche gli altri daycount (30/360, ACT/365...) sono
+                    // trattati allo stesso modo.
                     long daysFromStart = ChronoUnit.DAYS.between(cf.accrualStart(), valuationDate);
-                    double theoreticalDaysInPeriod;
-
-                    if (dcb == DaycountBasis.ACT_360) {
-                        // Regola CCT: base commerciale fissa (360 / frequenza, es. 180 per semestrale)
-                        theoreticalDaysInPeriod = dcb.getTime() / freq.getYearFraction();
-                    } else {
-                        // Regola BTP (ACT/ACT ICMA): giorni esatti del periodo cedolare.
-                        // ATTENZIONE: qualunque altro daycount (30/360, ACT/365...) finisce qui
-                        // e viene trattato come ACT/ACT.
-                        theoreticalDaysInPeriod = ChronoUnit.DAYS.between(cf.accrualStart(), cf.accrualEnd());
-                    }
-
-                    return cf.interest() * (daysFromStart / theoreticalDaysInPeriod);
+                    double daysInPeriod = ChronoUnit.DAYS.between(cf.accrualStart(), cf.accrualEnd());
+                    return cf.interest() * (daysFromStart / daysInPeriod);
                 })
                 .orElse(0.0); // Nessun rateo se siamo fuori dai periodi o il bond e' scaduto
     }

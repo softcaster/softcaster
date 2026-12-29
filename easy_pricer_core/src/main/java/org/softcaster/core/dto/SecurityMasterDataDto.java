@@ -18,6 +18,16 @@ public class SecurityMasterDataDto extends MasterDataDto {
     private String country = "";    
     private LocalDate firstCouponPaymentDate;
     private double firstCouponRate;
+    // solo tasso variabile: spread sull'indice (decimale)
+    private Double spread;
+
+    public Double getSpread() {
+        return spread;
+    }
+
+    public void setSpread(Double spread) {
+        this.spread = spread;
+    }
 
     /**
      * @return the shortIssuerName

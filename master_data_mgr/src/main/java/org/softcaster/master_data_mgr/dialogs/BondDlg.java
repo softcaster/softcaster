@@ -989,6 +989,15 @@ public class BondDlg extends javax.swing.JDialog {
         return isPaid(item) ? CashFlowStatus.PAID : CashFlowStatus.RECORDED;
     }
 
+    // Base di calcolo dell'importo delle cedole generate: tasso / frequenza
+    protected org.softcaster.engine.enums.DaycountBasis couponDaycount() {
+        return org.softcaster.engine.enums.DaycountBasis.ACT_ACT_ICMA;
+    }
+
+    protected DaycountBasis selectedAccrualDaycount() {
+        return (DaycountBasis) accrDaycount.getSelectedItem();
+    }
+
     protected boolean isPaid(CashFlowItem item) {
         java.time.LocalDate lastOfficial = masterDataFacade.getSystemBusinessCalendarDAO().findBySbcId(1).getLastOfficialDate();
         return !item.getEnddate().toLocalDate().isAfter(lastOfficial);
@@ -1021,7 +1030,7 @@ public class BondDlg extends javax.swing.JDialog {
                         maturityDate,
                         org.softcaster.engine.enums.Frequency.SEMI_ANNUAL,
                         org.softcaster.engine.enums.BusinessDayConvention.FORWARD,
-                        org.softcaster.engine.enums.DaycountBasis.ACT_ACT_ICMA,
+                        couponDaycount(),
                         null,
                         chkEndOfMonth.isSelected());
 
@@ -1031,7 +1040,7 @@ public class BondDlg extends javax.swing.JDialog {
                 coupon = Converter.toDouble(txtCoupon.getText(), false);
 
                 List<CashFlow> flows = bas.generateCashFlows(redemptionPrice, coupon * 0.01,
-                        periods, org.softcaster.engine.enums.DaycountBasis.ACT_ACT_ICMA);
+                        periods, couponDaycount());
 
                 List<CashFlowItem> items = new ArrayList<>();
                 CashFlowItem item = null;

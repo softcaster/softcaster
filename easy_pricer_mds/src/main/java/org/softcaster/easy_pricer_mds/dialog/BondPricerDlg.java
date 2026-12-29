@@ -442,7 +442,9 @@ public class BondPricerDlg extends javax.swing.JDialog {
             }
             if (fltBean != null) {
                 request.isin = fltBean.getInstrumentQuote().getMasterData().getCode();
-                request.referenceRate = Converter.toDouble(txtRefRate.getText(), false) / 100.;
+                // vuoto = letto dalla curva di proiezione del titolo
+                request.referenceRate = txtRefRate.getText().isBlank() ? null
+                        : Double.valueOf(Converter.toDouble(txtRefRate.getText(), false) / 100.);
             }
             request.referencePrice = Converter.toDouble(txtRefPrice.getText(), false);
             request.referenceDate = DateParser.parse(txtRefDate.getText());
@@ -465,6 +467,9 @@ public class BondPricerDlg extends javax.swing.JDialog {
 
         } catch (ParseException ex) {
             System.getLogger(BondPricerDlg.class.getName()).log(System.Logger.Level.ERROR, (String) null, ex);
+        } catch (RuntimeException ex) {
+            // es. curva di proiezione mancante
+            javax.swing.JOptionPane.showMessageDialog(this, ex.getMessage(), "Bond pricer", javax.swing.JOptionPane.ERROR_MESSAGE);
         }
     }//GEN-LAST:event_btnCalculateActionPerformed
 

@@ -32,7 +32,15 @@ public class SecurityMasterDataRestController {
 
     @GetMapping("/security_master_data/r11")
     public ResponseEntity<List<SecurityMasterDataDto>> findAllDto() {
-        List<SecurityMasterDataDto> dtoList = dao.findAllDto();
+        return findAllDto("XRB");
+    }
+
+    /**
+     * Titoli di una asset class (es. XRB, FRB) per le finestre di pricing.
+     */
+    @GetMapping("/security_master_data/r11/{assetClass}")
+    public ResponseEntity<List<SecurityMasterDataDto>> findAllDto(@PathVariable("assetClass") String assetClass) {
+        List<SecurityMasterDataDto> dtoList = dao.findAllDto(assetClass);
         if (dtoList == null || dtoList.isEmpty()) {
             return ResponseEntity.notFound().build();
         }

@@ -48,6 +48,8 @@ export const BondDetails = ({ data }: { data: SecurityMasterDataDto }) => {
             <div className="col-12 md:col-4">
                 <Card title="COUPON" className="h-full border-top-3 border-blue-500 shadow-2">
                     <InfoRow label="Rate %" value={data.interestRate} />
+                    {/* solo tasso variabile */}
+                    {data.spread != null && <InfoRow label="Spread over index %" value={(data.spread * 100).toFixed(3)} />}
                     <InfoRow label="Frequency" value={data.frequency} />
                     <InfoRow label="First coupon date" value={data.firstCouponPaymentDate} />
                     <InfoRow label="First coupon" value={data.firstCouponRate} />

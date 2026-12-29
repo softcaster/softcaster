@@ -57,25 +57,38 @@ public class FltSecurityMasterDataHelper {
     }
 
     private List<CashFlow> completeFromForwardCurve(FltSecurityMasterData fsmd) {
-        if (fsmd.getProjectionCurveId() != null) {
-            String code = yieldCurveEntityDAO.getCodeFromId(fsmd.getProjectionCurveId());
-            YieldCurve projectionCurve = marketDataService.getYieldCurve(code);
-            if (projectionCurve == null) {
-                String message = "No Projection Curve: " + code + " found";
-                throw new IllegalArgumentException(message);
-            }
-
-            FloatingCouponProjector.Terms terms = new FloatingCouponProjector.Terms(fsmd.getSpread(),
-                    fsmd.getFloor(), fsmd.getIndexMonths(), fsmd.getFixingLagDays(), DaycountBasis.ACT_360, Frequency.SEMI_ANNUAL);
-            Currency ccy = currencyDAO.findByIsoCode(fsmd.getCurrency().getIsoCode());
-            Calendar calendar = new Calendar(ccy);
-            double outstandingBalance = fsmd.getRedempionPrice();
-            List<CashFlow> estimatedCashFlows = FloatingCouponProjector.project(Utils.convertCashFlow(fsmd.getCashFlows()), projectionCurve,
-                    marketDataService.getOfficialDate(), terms, outstandingBalance, (date, n) -> calendar.getNextBusinessDate(date, n));
-            return estimatedCashFlows;
-        } else {
+        String code = projectionCurveCode(fsmd);
+        if (code == null) {
             throw new IllegalArgumentException("Yield Curve is null");
         }
+        YieldCurve projectionCurve = marketDataService.getYieldCurve(code);
+        if (projectionCurve == null) {
+            String message = "No Projection Curve: " + code + " found";
+            throw new IllegalArgumentException(message);
+        }
+        return project(fsmd, projectionCurve);
+    }
+
+    /**
+     * Curva di proiezione in anagrafica, null se manca.
+     */
+    public String projectionCurveCode(FltSecurityMasterData fsmd) {
+        return fsmd.getProjectionCurveId() == null ? null : yieldCurveEntityDAO.getCodeFromId(fsmd.getProjectionCurveId());
+    }
+
+    /**
+     * Flussi del titolo con le cedole non ancora fissate alla data ufficiale
+     * ricalcolate sulla curva indicata.
+     */
+    public List<CashFlow> project(FltSecurityMasterData fsmd, YieldCurve projectionCurve) {
+        FloatingCouponProjector.Terms terms = new FloatingCouponProjector.Terms(fsmd.getSpread(),
+                fsmd.getFloor(), fsmd.getIndexMonths(), fsmd.getFixingLagDays(), DaycountBasis.ACT_360, Frequency.SEMI_ANNUAL);
+        Currency ccy = currencyDAO.findByIsoCode(fsmd.getCurrency().getIsoCode());
+        Calendar calendar = new Calendar(ccy);
+        double outstandingBalance = fsmd.getRedempionPrice();
+        List<CashFlow> estimatedCashFlows = FloatingCouponProjector.project(Utils.convertCashFlow(fsmd.getCashFlows()), projectionCurve,
+                marketDataService.getOfficialDate(), terms, outstandingBalance, (date, n) -> calendar.getNextBusinessDate(date, n));
+        return estimatedCashFlows;
     }
 
     private List<CashFlow> completeFromHistoricalSerie(FltSecurityMasterData fsmd) {

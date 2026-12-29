@@ -39,9 +39,9 @@ public class SecurityMasterDataDAO extends AbstractMasterDataDAO<SecurityMasterD
     }
 
     @Transactional(readOnly = true)
-    public List<SecurityMasterDataDto> findAllDto() {
+    public List<SecurityMasterDataDto> findAllDto(String assetClass) {
         List<SecurityMasterDataDto> listDto = null;
-        List<SecurityMasterData> list = findAllByAssetClass("XRB");
+        List<SecurityMasterData> list = findAllByAssetClass(assetClass);
 
         if (list != null && !list.isEmpty()) {
             listDto = new ArrayList<>();
@@ -64,6 +64,9 @@ public class SecurityMasterDataDAO extends AbstractMasterDataDAO<SecurityMasterD
                 smdDto.setRedempionPrice(smd.getRedempionPrice());
                 smdDto.setCountry(smd.getIssuer().getCountry().getAlfa3Code());
                 smdDto.setFrequency(smd.getFrequency().getCode());
+                if (smd instanceof FltSecurityMasterData flt) {
+                    smdDto.setSpread(flt.getSpread());
+                }
                 listDto.add(smdDto);
             }
         }

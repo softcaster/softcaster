@@ -10,7 +10,6 @@ import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.dto.CashFlowAnalytics;
 import org.softcaster.engine.dto.FRBInput;
 import org.softcaster.engine.dto.FRBResult;
-import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
 
@@ -35,7 +34,7 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
 
         // discountMargin
         double discountMargin = calculateDiscountMargin(input.schedule().flows(), input.cleanPrice(), input.valuationDate(),
-                input.schedule().daycount(), input.schedule().compounding(), input.schedule().frequency(), input.floating().referenceRate(), input.floating().spread());
+                input.schedule().daycount(), input.schedule().frequency(), input.floating().referenceRate(), input.floating().spread());
 
         // marginDuration
         double marginDuration = calculateMarginDuration(
@@ -43,7 +42,6 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
                 input.cleanPrice() + accruedInterest,
                 input.valuationDate(),
                 input.schedule().daycount(),
-                input.schedule().compounding(),
                 input.schedule().frequency(),
                 input.floating().referenceRate(),//L'Euribor 6M corrente
                 input.floating().spread(),
@@ -55,7 +53,6 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
                 input.cleanPrice() + accruedInterest,
                 input.valuationDate(),
                 input.schedule().daycount(),
-                input.schedule().compounding(),
                 input.schedule().frequency(),
                 input.floating().referenceRate(),//L'Euribor 6M corrente
                 input.floating().spread(),
@@ -73,7 +70,7 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
         return result;
     }
 
-    public double calculateDiscountMargin(List<CashFlow> flows, double cleanPrice, LocalDate valuationDate, DaycountBasis dcb, Compounding compounding, Frequency frequency, double currentRate, double spread) {
+    public double calculateDiscountMargin(List<CashFlow> flows, double cleanPrice, LocalDate valuationDate, DaycountBasis dcb, Frequency frequency, double currentRate, double spread) {
         double accrued = calculateAccruedInterest(flows, valuationDate, dcb, frequency);
         double dirtyPrice = cleanPrice + accrued;
 
@@ -82,7 +79,7 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
                 .filter(cf -> cf.paymentDate().isAfter(valuationDate))
                 .toList();
 
-        return solveDiscountMargin(futureFlows, dirtyPrice, valuationDate, dcb, compounding, frequency, currentRate, spread);
+        return solveDiscountMargin(futureFlows, dirtyPrice, valuationDate, dcb, frequency, currentRate, spread);
     }
 
     /**
@@ -93,7 +90,6 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
      * @param dirtyPrice
      * @param valuationDate
      * @param dcb
-     * @param compounding
      * @param frequency
      * @param currentRate
      * @param spread
@@ -101,11 +97,11 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
      * @return
      */
     public double calculateMarginDuration(List<CashFlow> flows, double dirtyPrice, LocalDate valuationDate,
-            DaycountBasis dcb, Compounding compounding, Frequency frequency,
+            DaycountBasis dcb, Frequency frequency,
             double currentRate, double spread, double calculatedDm) {
         double h = 0.0001;
-        double up = pvFlatModel(flows, valuationDate, dcb, compounding, frequency, currentRate, spread, calculatedDm, 0.0, h);
-        double down = pvFlatModel(flows, valuationDate, dcb, compounding, frequency, currentRate, spread, calculatedDm, 0.0, -h);
+        double up = pvFlatModel(flows, valuationDate, dcb, frequency, currentRate, spread, calculatedDm, 0.0, h);
+        double down = pvFlatModel(flows, valuationDate, dcb, frequency, currentRate, spread, calculatedDm, 0.0, -h);
         return (down - up) / (2.0 * dirtyPrice * h);
     }
 
@@ -117,7 +113,6 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
      * @param dirtyPrice
      * @param valuationDate
      * @param dcb
-     * @param compounding
      * @param frequency
      * @param currentRate
      * @param spread
@@ -125,11 +120,11 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
      * @return
      */
     public double calculateRealMarginDuration(List<CashFlow> flows, double dirtyPrice, LocalDate valuationDate,
-            DaycountBasis dcb, Compounding compounding, Frequency frequency,
+            DaycountBasis dcb, Frequency frequency,
             double currentRate, double spread, double calculatedDm) {
         double h = 0.0001;
-        double up = pvFlatModel(flows, valuationDate, dcb, compounding, frequency, currentRate, spread, calculatedDm, h, 0.0);
-        double down = pvFlatModel(flows, valuationDate, dcb, compounding, frequency, currentRate, spread, calculatedDm, -h, 0.0);
+        double up = pvFlatModel(flows, valuationDate, dcb, frequency, currentRate, spread, calculatedDm, h, 0.0);
+        double down = pvFlatModel(flows, valuationDate, dcb, frequency, currentRate, spread, calculatedDm, -h, 0.0);
         return (down - up) / (2.0 * dirtyPrice * h);
     }
 }
