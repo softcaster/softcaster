@@ -28,4 +28,11 @@ public final class QuoteDates {
         quote.setPriceDate(officialDate);
         quote.setPriceTime(null);
     }
+
+    /**
+     * Colonna "Price Date" delle view: vuota se la data non e' nota.
+     */
+    public static String text(InstrumentQuote quote) {
+        return quote == null || quote.getPriceDate() == null ? "" : quote.getPriceDate().toString();
+    }
 }

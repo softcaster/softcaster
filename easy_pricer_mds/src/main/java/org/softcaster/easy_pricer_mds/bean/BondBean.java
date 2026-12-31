@@ -4,6 +4,7 @@
  */
 package org.softcaster.easy_pricer_mds.bean;
 
+import org.softcaster.easy_pricer_mds.QuoteDates;
 import org.softcaster.commons.ui.bean.ITrendable;
 import org.softcaster.commons.ui.model.IFndtModel;
 import org.softcaster.core.data.InstrumentQuote;
@@ -42,6 +43,8 @@ public class BondBean implements IFndtModel, ITrendable {
                 iQuote.getBid();
             case 4 ->
                 iQuote.getAsk();
+            case 5 ->
+                QuoteDates.text(iQuote);
             default ->
                 null;
         };
@@ -49,7 +52,7 @@ public class BondBean implements IFndtModel, ITrendable {
 
     @Override
     public String[] getColumnNames() {
-        return new String[]{"Description", "Code", "Currency", "Bid", "Ask"};
+        return new String[]{"Description", "Code", "Currency", "Bid", "Ask", "Price Date"};
     }
 
     /**

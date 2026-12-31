@@ -1,5 +1,6 @@
 package org.softcaster.easy_pricer_mds.bean;
 
+import org.softcaster.easy_pricer_mds.QuoteDates;
 import org.softcaster.commons.ui.model.IFndtModel;
 import org.softcaster.core.data.InstrumentQuote;
 
@@ -40,7 +41,7 @@ public class OfficialPriceBean implements IFndtModel {
             case 2 ->
                 quote == null ? null : quote.getBid();
             case 3 ->
-                quote == null || quote.getPriceDate() == null ? "" : quote.getPriceDate().toString();
+                QuoteDates.text(quote);
             case 4 ->
                 quote == null || quote.getPriceTime() == null ? "" : quote.getPriceTime().toString();
             case 5 ->
