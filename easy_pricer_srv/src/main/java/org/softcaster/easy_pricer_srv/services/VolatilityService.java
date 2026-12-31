@@ -59,7 +59,7 @@ public class VolatilityService {
         return new VolatilitySurfaceDto(s.getCode(), s.getDescription(), s.getUnderlying().getCode(),
                 points.isEmpty() ? null : points.get(0).getReferenceDate(),
                 points.stream().map(p -> new VolatilitySurfaceDto.Point(p.getExpiryDate(), p.getStrike(),
-                        p.getVolatility(), p.getSource(), p.getTenor(), p.getDelta())).toList());
+                        p.getVolatility(), p.getSource())).toList());
     }
 
     /**

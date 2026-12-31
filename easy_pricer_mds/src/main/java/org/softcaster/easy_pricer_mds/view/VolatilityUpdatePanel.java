@@ -33,18 +33,16 @@ import org.softcaster.market_data.services.Eurext.EurexApiClient;
 import org.softcaster.market_data.services.Eurext.OptionSeries;
 
 /**
- * Batch delle volatilita': ogni superficie (volatility_surface) si carica dal
- * file con il suo codice nella cartella CME_VOL_DIRECTORY (conf/params.xml),
- * es. EURUSD-VOL.csv. I simboli di CME_VOL_SURFACES
- * (superficie:opzione:future[:strikeScale]) servono solo ai file di
- * settlement per strike; le griglie per delta non li usano.
+ * Batch delle volatilita': le superfici con opzioni Eurex si scaricano
+ * dall'API, le altre si caricano dai file QuikStrike con il loro codice nella
+ * cartella IMPORT_DIRECTORY (conf/params.xml), es.
+ * EURUSD-VOL_EUUH7_20261216.txt. Il future di CME_VOL_SURFACES
+ * (superficie:future) serve a confrontarne il prezzo con i settlement.
  *
  * @author softc
  */
 public class VolatilityUpdatePanel extends FndtAbstactPanel {
 
-    // premio minimo per ricavare la volatilita' (sotto e' rumore del tick)
-    private static final double MIN_PREMIUM = 0.00005;
     // opzioni su indice Eurex: scadenze fino a 2 anni, premio minimo 0,5 punti
     // indice (5 tick OESX), strike tra il 60% e il 140% del forward
     private static final int EUREX_MAX_YEARS = 2;
@@ -143,7 +141,7 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
     @Override
     protected void fillModelList() {
         // Crea e setta il model
-        VolatilitySurfaceBean prototype = new VolatilitySurfaceBean(null, null, null, null, null, 1.);
+        VolatilitySurfaceBean prototype = new VolatilitySurfaceBean(null, null, null, null);
         VolatilitySurfaceTableModel model = new VolatilitySurfaceTableModel(prototype);
         volatilitySurfaceTable.setModel(model);
 
@@ -224,15 +222,15 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
 
     /**
      * Importa ogni superficie della tabella dal proprio file nella cartella
-     * CME_VOL_DIRECTORY: il file si chiama come il codice della superficie
-     * (EURUSD-VOL.csv o .txt, anche EURUSD-VOL_aaaammgg.csv). Le superfici
+     * IMPORT_DIRECTORY: codice della superficie, serie e data nel nome
+     * (EURUSD-VOL_EUUH7_aaaammgg.txt, uno per scadenza). Le superfici
      * senza file si saltano; un errore su una superficie non ferma le altre.
      * @param model
      */
     @Override
     protected void updateModel(FndtTableModel model) {
         // la cartella serve solo alle superfici da file (CME); quelle Eurex scaricano dall'API
-        String directory = mDSFacade.getCmeDirectory();
+        String directory = mDSFacade.getImportDirectory();
         boolean noDirectory = directory == null || directory.isBlank();
         StringBuilder sb = new StringBuilder("Volatility import" + (noDirectory ? "" : " from " + directory) + ":");
         int imported = 0;
@@ -263,7 +261,7 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                         continue;
                     }
                     if (noDirectory) {
-                        sb.append("\n- ").append(code).append(": set CME_VOL_DIRECTORY in conf/params.xml");
+                        sb.append("\n- ").append(code).append(": set IMPORT_DIRECTORY in conf/params.xml");
                         continue;
                     }
                     // superficie di un future su titoli: risposte dei grafici QuikVol (FV-VOL*.txt / .json)
@@ -279,25 +277,15 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
                         imported++;
                         continue;
                     }
-                    Path file = VolatilityImportHelper.surfaceFile(Path.of(directory), code).orElse(null);
-                    // griglie QuikStrike Settlements (EURUSD-VOL_EUUH7_20261216.txt): valgono se non piu' vecchie del file unico
+                    // griglie QuikStrike Settlements della data piu' recente, una per scadenza
                     List<Path> grids = VolatilityImportHelper.settlementGridFiles(Path.of(directory), code);
-                    LocalDate gridDate = grids.isEmpty() ? null : VolatilityImportHelper.surfaceFileDate(grids.get(0));
-                    LocalDate fileDate = file == null ? null : VolatilityImportHelper.surfaceFileDate(file);
-                    if (gridDate != null && (fileDate == null || !gridDate.isBefore(fileDate))) {
-                        VolatilityImportHelper.ImportResult r = mDSFacade.getVolatilityImportHelper().importSettlementGrids(
-                                code, grids, bean.getFutureSymbol(), mDSFacade.getMarketDataService().getOfficialDate());
-                        sb.append("\n- QuikStrike settlements, ").append(grids.size()).append(" file(s): ").append(r.describe());
-                        imported++;
+                    if (grids.isEmpty()) {
+                        sb.append("\n- ").append(code).append(": no file ").append(code).append("_SERIES_yyyymmdd.txt");
                         continue;
                     }
-                    if (file == null) {
-                        sb.append("\n- ").append(code).append(": no file ").append(code).append(".csv");
-                        continue;
-                    }
-                    VolatilityImportHelper.ImportResult r = mDSFacade.getVolatilityImportHelper().importCmeSettlements(
-                            code, file, bean.getOptionSymbol(), bean.getFutureSymbol(), bean.getStrikeScale(), MIN_PREMIUM);
-                    sb.append("\n- ").append(file.getFileName()).append(": ").append(r.describe());
+                    VolatilityImportHelper.ImportResult r = mDSFacade.getVolatilityImportHelper().importSettlementGrids(
+                            code, grids, bean.getFutureSymbol(), mDSFacade.getMarketDataService().getOfficialDate());
+                    sb.append("\n- QuikStrike settlements, ").append(grids.size()).append(" file(s): ").append(r.describe());
                     imported++;
                 } catch (RuntimeException e) {
                     LoggerMgr.logError(e.getLocalizedMessage());
@@ -306,7 +294,7 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
             }
         }
         if (imported == 0) {
-            sb.append("\n- nothing imported: name each file after its surface code (e.g. EURUSD-VOL.csv)");
+            sb.append("\n- nothing imported: name each file surface_series_date (e.g. EURUSD-VOL_EUUH7_20261216.txt)");
         }
         summary = sb.toString();
     }
@@ -405,37 +393,35 @@ public class VolatilityUpdatePanel extends FndtAbstactPanel {
             return;
         }
 
-        Map<String, String[]> cme = cmeSymbols();
+        Map<String, String> futures = cmeFutures();
         LocalDate any = LocalDate.of(9999, 12, 31);
         for (VolatilitySurfaceEntity s : surfaces) {
-            String[] symbols = cme.get(s.getCode());
             LocalDate last = mDSFacade.getVolatilitySurfaceDAO().findLastReferenceDate(s.getIdVolatilitySurface(), any)
                     .orElse(null);
             volatilitySurfaceBeanList.add(new VolatilitySurfaceBean(s,
                     s.getUnderlying() == null ? "" : s.getUnderlying().getCode(), last,
-                    symbols == null ? null : symbols[1], symbols == null ? null : symbols[2],
-                    symbols != null && symbols.length > 3 ? Double.parseDouble(symbols[3]) : 1.));
+                    futures.get(s.getCode())));
         }
 
         ftm.setData(volatilitySurfaceBeanList);
     }
 
     /**
-     * CME_VOL_SURFACES (conf/params.xml): superficie:opzione:future[:strikeScale],
-     * separati da virgola, per codice di superficie.
+     * CME_VOL_SURFACES (conf/params.xml): superficie:future separati da
+     * virgola, per codice di superficie.
      */
-    private Map<String, String[]> cmeSymbols() {
-        Map<String, String[]> map = new HashMap<>();
+    private Map<String, String> cmeFutures() {
+        Map<String, String> map = new HashMap<>();
         String surfaces = mDSFacade.getCmeSurfaces();
         if (surfaces == null || surfaces.isBlank()) {
             return map;
         }
         for (String entry : surfaces.split(",")) {
             String[] parts = entry.trim().split(":");
-            if (parts.length >= 3) {
-                map.put(parts[0].trim(), parts);
+            if (parts.length == 2) {
+                map.put(parts[0].trim(), parts[1].trim());
             } else {
-                LoggerMgr.logError("CME_VOL_SURFACES: expected surface:option:future[:strikeScale], found " + entry);
+                LoggerMgr.logError("CME_VOL_SURFACES: expected surface:future, found " + entry);
             }
         }
         return map;

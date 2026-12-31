@@ -2518,8 +2518,16 @@ CREATE TABLE public.ref_rate_index (
     currency integer NOT NULL,
     daycount integer NOT NULL,
     tenor integer NOT NULL,
-    market_quote_definition_id integer NOT NULL
+    market_quote_definition_id integer NOT NULL,
+    projection_curve integer
 );
+
+
+--
+-- Name: COLUMN ref_rate_index.projection_curve; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.ref_rate_index.projection_curve IS 'Curva di proiezione dell''indice per gli swap; null = ac_dc_bcy_link (PROJECTION)';
 
 
 --
@@ -2987,9 +2995,6 @@ CREATE TABLE public.volatility_point (
     strike numeric(28,10),
     volatility numeric(28,10) NOT NULL,
     source character varying(64) DEFAULT ''::character varying NOT NULL,
-    tenor character varying(4),
-    delta numeric(28,10),
-    CONSTRAINT ck_volatility_point_tenor CHECK ((((tenor IS NULL) = (delta IS NULL)) AND ((delta IS NULL) OR ((delta > (0)::numeric) AND (delta < (1)::numeric))) AND ((tenor IS NULL) OR ((tenor)::text ~ '^[0-9]{1,2}[DWMY]$'::text)))),
     CONSTRAINT ck_volatility_point_values CHECK (((volatility > (0)::numeric) AND (volatility < (5)::numeric) AND ((strike IS NULL) OR (strike > (0)::numeric))))
 );
 
@@ -3006,9 +3011,6 @@ CREATE TABLE public.volatility_point_hist (
     strike numeric(28,10),
     volatility numeric(28,10) NOT NULL,
     source character varying(64) DEFAULT ''::character varying NOT NULL,
-    tenor character varying(4),
-    delta numeric(28,10),
-    CONSTRAINT ck_volatility_point_hist_tenor CHECK ((((tenor IS NULL) = (delta IS NULL)) AND ((delta IS NULL) OR ((delta > (0)::numeric) AND (delta < (1)::numeric))) AND ((tenor IS NULL) OR ((tenor)::text ~ '^[0-9]{1,2}[DWMY]$'::text)))),
     CONSTRAINT ck_volatility_point_hist_values CHECK (((volatility > (0)::numeric) AND (volatility < (5)::numeric) AND ((strike IS NULL) OR (strike > (0)::numeric)) AND (expiry_date > reference_date)))
 );
 
@@ -5404,13 +5406,6 @@ CREATE UNIQUE INDEX uq_eod_run_running ON public.eod_run USING btree (status) WH
 
 
 --
--- Name: uq_volatility_point_tenor; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX uq_volatility_point_tenor ON public.volatility_point USING btree (volatility_surface, tenor, delta) WHERE (tenor IS NOT NULL);
-
-
---
 -- Name: ux_deliverable_bonds_isin; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6978,6 +6973,14 @@ ALTER TABLE ONLY public.ref_rate_index
 
 ALTER TABLE ONLY public.ref_rate_index
     ADD CONSTRAINT fk_ref_rate_index_daycount FOREIGN KEY (daycount) REFERENCES public.daycount(id_daycount);
+
+
+--
+-- Name: ref_rate_index fk_ref_rate_index_projection_curve; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ref_rate_index
+    ADD CONSTRAINT fk_ref_rate_index_projection_curve FOREIGN KEY (projection_curve) REFERENCES public.yield_curve(id_yield_curve);
 
 
 --

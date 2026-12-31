@@ -33,26 +33,6 @@ public interface VolatilityPointRepository extends JpaRepository<VolatilityPoint
     int deleteBySurface(@Param("surface") Integer surface);
 
     /**
-     * Punti dei tenor indicati e punti senza tenor (quotati per strike).
-     */
-    @Modifying
-    @Query("""
-        DELETE FROM VolatilityPoint p
-        WHERE p.volatilitySurface = :surface AND (p.tenor IN :tenors OR p.tenor IS NULL)
-        """)
-    int deleteByTenors(@Param("surface") Integer surface, @Param("tenors") List<String> tenors);
-
-    /**
-     * Punti correnti scaduti a date (scadenza non successiva).
-     */
-    @Modifying
-    @Query("""
-        DELETE FROM VolatilityPoint p
-        WHERE p.volatilitySurface = :surface AND p.expiryDate <= :date
-        """)
-    int deleteExpired(@Param("surface") Integer surface, @Param("date") LocalDate date);
-
-    /**
      * Data della superficie corrente (vuoto se la superficie non ha punti).
      */
     @Query("SELECT s.referenceDate FROM VolatilitySurfaceEntity s WHERE s.idVolatilitySurface = :surface")

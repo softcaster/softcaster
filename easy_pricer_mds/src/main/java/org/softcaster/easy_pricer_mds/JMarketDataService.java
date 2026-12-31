@@ -52,7 +52,6 @@ import org.softcaster.easy_pricer_mds.view.RefIndexDefPanel;
 import org.softcaster.easy_pricer_mds.view.RefIndexPanel;
 import org.softcaster.easy_pricer_mds.view.SecurityImportPanel;
 import org.softcaster.easy_pricer_mds.view.SpreadedCurvePanel;
-import org.softcaster.easy_pricer_mds.view.VolatilityImportPanel;
 import org.softcaster.easy_pricer_mds.view.YieldCurveDefPanel;
 import org.softcaster.easy_pricer_mds.view.YieldCurvePanel;
 import org.softcaster.easy_pricer_mds.view.VolatilityUpdatePanel;
@@ -207,10 +206,6 @@ public class JMarketDataService extends javax.swing.JFrame {
                             case BATCH_VOLATILITY -> {
                                 cl.show(mainPanel, AppCard.BATCH_VOLATILITY_CARD.name());
                                 currentCard = AppCard.BATCH_VOLATILITY_CARD;
-                            }
-                            case BATCH_VOL_IMPORT -> {
-                                cl.show(mainPanel, AppCard.BATCH_VOL_IMPORT_CARD.name());
-                                currentCard = AppCard.BATCH_VOL_IMPORT_CARD;
                             }
                             case BATCH_OFFICIAL_PRICE -> {
                                 cl.show(mainPanel, AppCard.BATCH_OFFICIAL_PRICE_CARD.name());
@@ -497,8 +492,6 @@ public class JMarketDataService extends javax.swing.JFrame {
         cardMap.put(AppCard.BATCH_ZSPREAD_CARD, zspreadPanel);
         JPanel volatilityPanel = new VolatilityUpdatePanel(mDSFacade);
         cardMap.put(AppCard.BATCH_VOLATILITY_CARD, volatilityPanel);
-        JPanel volatilityImportPanel = new VolatilityImportPanel(mDSFacade);
-        cardMap.put(AppCard.BATCH_VOL_IMPORT_CARD, volatilityImportPanel);
         JPanel officialPricePanel = new OfficialPricePanel(mDSFacade);
         cardMap.put(AppCard.BATCH_OFFICIAL_PRICE_CARD, officialPricePanel);
         // indici azionari: livello dell'indice (CNBC), future e opzioni (Eurex), stesso pannello parametrico
@@ -546,7 +539,6 @@ public class JMarketDataService extends javax.swing.JFrame {
         mainPanel.add(fxOptPanel, AppCard.FX_OPTION_CARD.name());
         mainPanel.add(zspreadPanel, AppCard.BATCH_ZSPREAD_CARD.name());
         mainPanel.add(volatilityPanel, AppCard.BATCH_VOLATILITY_CARD.name());
-        mainPanel.add(volatilityImportPanel, AppCard.BATCH_VOL_IMPORT_CARD.name());
         mainPanel.add(officialPricePanel, AppCard.BATCH_OFFICIAL_PRICE_CARD.name());
         mainPanel.add(indexPanel, AppCard.INDEX_CARD.name());
         mainPanel.add(indexFutPanel, AppCard.INDEX_FUTURE_CARD.name());

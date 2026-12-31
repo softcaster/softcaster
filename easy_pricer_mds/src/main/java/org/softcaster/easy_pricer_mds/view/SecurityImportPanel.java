@@ -47,9 +47,7 @@ public final class SecurityImportPanel extends FndtAbstactPanel {
     private final javax.swing.JLabel lblFile = new javax.swing.JLabel();
 
     /**
-     * Superficie, data di rilevazione e file sotto il titolo: la griglia
-     * diventa il file della superficie con la data (EURUSD-VOL_20261204.csv),
-     * che Volatility Update carica sul database.
+     * File dei prezzi, data di riferimento e cartella sotto il titolo.
      */
     private void buildImportForm() {
         javax.swing.JPanel form = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 10, 5));
@@ -79,16 +77,15 @@ public final class SecurityImportPanel extends FndtAbstactPanel {
     }
 
     /**
-     * Griglia copiata dal Summary View di QuikStrike: CME_VOL_DIRECTORY\CME_VOL_FILENAME.txt.
+     * Cartella dei file da importare (IMPORT_DIRECTORY in conf/params.xml).
      */
     private static String searchDirectory() {
         ParamsMgr paramsMgr = ParamsMgr.getInstance();
-        return paramsMgr.getParamValue("CME_VOL_DIRECTORY");
+        return paramsMgr.getParamValue(MDSFacade.IMPORT_DIRECTORY);
     }
     
     private static Path file(String fineName) {
-        ParamsMgr paramsMgr = ParamsMgr.getInstance();
-        return Path.of(paramsMgr.getParamValue("CME_VOL_DIRECTORY"), fineName);
+        return Path.of(searchDirectory(), fineName);
     }
 
     /**
@@ -178,10 +175,7 @@ public final class SecurityImportPanel extends FndtAbstactPanel {
     }
 
     /**
-     * Converte la griglia (cmevol.txt: spazi -> ';', virgola decimale -> punto)
-     * nel file della superficie scelta con la data scelta,
-     * CME_VOL_DIRECTORY\SUPERFICIE_aaaammgg.csv: Volatility Update lo carica
-     * con quella data (il piu' recente dei file della superficie).
+     * Importa in instrument_quote il file scelto (securityprice-PAESE-aaaammgg.csv).
      */
     @Override
     public void refreshAction() {

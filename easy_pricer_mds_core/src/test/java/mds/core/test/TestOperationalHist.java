@@ -47,7 +47,6 @@ public class TestOperationalHist implements CommandLineRunner {
     public void run(String... args) {
         spreads();
         index();
-        fx();
         System.exit(0);
     }
 
@@ -98,25 +97,6 @@ public class TestOperationalHist implements CommandLineRunner {
         System.out.println("VOL last date at 25 " + volDAO.findLastReferenceDate(id, D25).orElse(null)
                 + ", at 26 " + volDAO.findLastReferenceDate(id, D26).orElse(null)
                 + ", header " + volDAO.findByCode("SX5E-VOL").orElseThrow().getReferenceDate());
-    }
-
-    private void fx() {
-        VolatilitySurfaceEntity s = volDAO.findByCode("EURUSD-VOL").orElseThrow();
-        Integer id = s.getIdVolatilitySurface();
-        List<? extends AbstractVolatilityPoint> points = volDAO.findLatestPoints(id, D25);
-        printVol("EURUSD current", points, List.of());
-        List<VolatilityPoint> next = points.stream().filter(p -> p.getTenor() != null && p.getExpiryDate().isAfter(D26))
-                .limit(5)
-                .map(p -> new VolatilityPoint(id, D26, p.getExpiryDate(), p.getStrike(), p.getVolatility() + 0.01, p.getSource(),
-                        p.getTenor(), p.getDelta()))
-                .toList();
-        if (next.isEmpty()) {
-            System.out.println("VOL EURUSD has no tenor points, skipped");
-            return;
-        }
-        volDAO.updateTenorPoints(id, D26, next);
-        printVol("EURUSD tenor update 26 at 26", volDAO.findLatestPoints(id, D26), List.of());
-        printVol("EURUSD tenor update 26 at 25", volDAO.findLatestPoints(id, D25), List.of());
     }
 
     private static YieldCurveSpread copy(AbstractYieldCurveSpread r, double bump) {

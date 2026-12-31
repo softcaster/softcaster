@@ -20,8 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * Scritture:
  *  - replacePoints: rilevazione completa (punti per strike, caricamento REST);
- *  - updateTenorPoints: aggiornamento per tenor (griglie per delta), i tenor
- *    non presenti restano;
  *  - replaceForwards: forward della rilevazione, dopo i punti della stessa data.
  * Una rilevazione piu' recente della corrente sposta prima la corrente (punti
  * e forward) nello storico; una piu' vecchia va direttamente nello storico.
@@ -127,39 +125,6 @@ public class VolatilitySurfaceDAO {
             archive(surfaceId, current.get());
         }
         pointRepository.deleteBySurface(surfaceId);
-        pointRepository.flush();
-        pointRepository.saveAll(points);
-        pointRepository.updateReferenceDate(surfaceId, referenceDate);
-    }
-
-    /**
-     * Aggiornamento per tenor (punti quotati per delta): i punti dei tenor
-     * presenti sostituiscono quelli correnti degli stessi tenor, gli altri
-     * restano; i punti correnti senza tenor (quotati per strike) si tolgono,
-     * una superficie e' per delta o per strike. Con una data piu' recente la
-     * superficie corrente va prima nello storico e passa tutta alla nuova data
-     * (scartati i punti gia' scaduti): la superficie corrente ha sempre una
-     * sola data di rilevazione. Con una data precedente alla corrente i punti
-     * sostituiscono la rilevazione storica di quella data.
-     */
-    @Transactional
-    public void updateTenorPoints(Integer surfaceId, LocalDate referenceDate, List<VolatilityPoint> points) {
-        checkPoints(surfaceId, referenceDate, points);
-        if (points.stream().anyMatch(p -> p.getTenor() == null)) {
-            throw new IllegalArgumentException("Update by tenor with points without tenor");
-        }
-        Optional<LocalDate> current = pointRepository.findReferenceDate(surfaceId);
-        if (current.isPresent() && referenceDate.isBefore(current.get())) {
-            replaceHistory(surfaceId, referenceDate, points);
-            return;
-        }
-        if (current.isPresent() && referenceDate.isAfter(current.get())) {
-            archive(surfaceId, current.get());
-            pointRepository.deleteExpired(surfaceId, referenceDate);
-            pointRepository.flush();
-        }
-        List<String> tenors = points.stream().map(VolatilityPoint::getTenor).distinct().toList();
-        pointRepository.deleteByTenors(surfaceId, tenors);
         pointRepository.flush();
         pointRepository.saveAll(points);
         pointRepository.updateReferenceDate(surfaceId, referenceDate);

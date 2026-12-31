@@ -35,20 +35,9 @@ public class VolatilityPoint extends AbstractVolatilityPoint {
     public VolatilityPoint() {
     }
 
-    /**
-     * Punto quotato per strike.
-     */
     public VolatilityPoint(Integer volatilitySurface, LocalDate referenceDate, LocalDate expiryDate,
             Double strike, Double volatility, String source) {
-        this(volatilitySurface, referenceDate, expiryDate, strike, volatility, source, null, null);
-    }
-
-    /**
-     * Punto quotato per tenor e delta (delta forward della call).
-     */
-    public VolatilityPoint(Integer volatilitySurface, LocalDate referenceDate, LocalDate expiryDate,
-            Double strike, Double volatility, String source, String tenor, Double delta) {
-        super(volatilitySurface, expiryDate, strike, volatility, source, tenor, delta);
+        super(volatilitySurface, expiryDate, strike, volatility, source);
         this.referenceDate = referenceDate;
     }
 

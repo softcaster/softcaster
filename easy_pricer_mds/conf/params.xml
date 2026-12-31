@@ -5,16 +5,12 @@
         <value>false</value>
     </param>
     <param>
-        <name>CME_VOL_FILENAME</name>
-         <value>cmevol</value>
-    </param>
-    <param>
-        <name>CME_VOL_DIRECTORY</name>
+        <name>IMPORT_DIRECTORY</name>
         <value>c:\tools\projects\DEVELOP\softcaster\easy_pricer_mds\csv</value>
     </param>
     <param>
         <name>CME_VOL_SURFACES</name>
-        <value>EURUSD-VOL:EUU:6E</value>
+        <value>EURUSD-VOL:6E</value>
     </param>
     <param>
         <name>TWELVEDATA_API_KEY</name>

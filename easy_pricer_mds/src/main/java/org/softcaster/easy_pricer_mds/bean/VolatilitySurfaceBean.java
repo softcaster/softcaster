@@ -6,26 +6,22 @@ import org.softcaster.core.data.VolatilitySurfaceEntity;
 
 /**
  * Riga del batch delle volatilita': una superficie (volatility_surface) con
- * la data dell'ultima rilevazione e i simboli CME da cui si carica
- * (CME_VOL_SURFACES in conf/params.xml), vuoti se la superficie non e' configurata.
+ * la data dell'ultima rilevazione e, per i cambi, il future CME delle opzioni
+ * (CME_VOL_SURFACES in conf/params.xml), null se non configurato.
  */
 public class VolatilitySurfaceBean implements IFndtModel {
 
     private final VolatilitySurfaceEntity bean;
     private final String underlyingCode;
     private final LocalDate lastReferenceDate;
-    private final String optionSymbol;
     private final String futureSymbol;
-    private final double strikeScale;
 
     public VolatilitySurfaceBean(VolatilitySurfaceEntity bean, String underlyingCode, LocalDate lastReferenceDate,
-            String optionSymbol, String futureSymbol, double strikeScale) {
+            String futureSymbol) {
         this.bean = bean;
         this.underlyingCode = underlyingCode;
         this.lastReferenceDate = lastReferenceDate;
-        this.optionSymbol = optionSymbol;
         this.futureSymbol = futureSymbol;
-        this.strikeScale = strikeScale;
     }
 
     @Override
@@ -42,7 +38,7 @@ public class VolatilitySurfaceBean implements IFndtModel {
             case 4 ->
                 bean.getMaxAgeDays();
             case 5 ->
-                isConfigured() ? optionSymbol + " / " + futureSymbol : "";
+                futureSymbol == null ? "" : futureSymbol;
             default ->
                 null;
         };
@@ -50,30 +46,14 @@ public class VolatilitySurfaceBean implements IFndtModel {
 
     @Override
     public String[] getColumnNames() {
-        return new String[]{"Description", "Code", "Underlying", "Last Update", "Max Age (days)", "CME Option / Future"};
-    }
-
-    /**
-     * Superficie con i simboli CME (CME_VOL_SURFACES): servono solo ai file di
-     * settlement per strike.
-     */
-    public boolean isConfigured() {
-        return optionSymbol != null && !optionSymbol.isBlank() && futureSymbol != null && !futureSymbol.isBlank();
+        return new String[]{"Description", "Code", "Underlying", "Last Update", "Max Age (days)", "CME Future"};
     }
 
     public VolatilitySurfaceEntity getBean() {
         return bean;
     }
 
-    public String getOptionSymbol() {
-        return optionSymbol;
-    }
-
     public String getFutureSymbol() {
         return futureSymbol;
-    }
-
-    public double getStrikeScale() {
-        return strikeScale;
     }
 }

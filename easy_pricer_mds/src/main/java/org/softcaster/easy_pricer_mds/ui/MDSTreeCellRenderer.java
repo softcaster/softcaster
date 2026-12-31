@@ -14,7 +14,6 @@ import org.softcaster.easy_pricer_mds.AppTreeItem;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.AC_DC_BCY_LINK;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_OFFICIAL_PRICE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOLATILITY;
-import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_VOL_IMPORT;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BATCH_ZSPREAD;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.BOND_FUTURE;
 import static org.softcaster.easy_pricer_mds.AppTreeItem.CMD_FUTURE;
@@ -66,7 +65,7 @@ public class MDSTreeCellRenderer extends DefaultTreeCellRenderer {
                         setIcon(futureIcon);
                     case INDEX_OPTION, FX_OPTION, COVERED_WARRANT, BOND_FUTURE_OPTION ->
                         setIcon(optionIcon);
-                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_VOL_IMPORT, BATCH_OFFICIAL_PRICE, BATCH_SEC_IMPORT, BATCH_EXPIRED ->
+                    case BATCH_ZSPREAD, BATCH_VOLATILITY, BATCH_OFFICIAL_PRICE, BATCH_SEC_IMPORT, BATCH_EXPIRED ->
                         setIcon(batchIcon);
                     case ISSUER_CURVE_LINK, AC_DC_BCY_LINK ->
                         setIcon(linkIcon);

@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Superficie di volatilita' di un future su titoli di stato dai grafici
  * QuikVol di CME (QuikStrike), vista Constant Maturity: la risposta del
  * grafico copiata dagli strumenti del browser (Network, Copy response) e
- * salvata nella cartella CME_VOL_DIRECTORY con il codice della superficie
+ * salvata nella cartella IMPORT_DIRECTORY con il codice della superficie
  * nel nome (FV-VOL.txt, FV-VOL_ATM.json...), oppure dalla griglia dei
  * settlement di QuikStrike. Tre formati, riconosciuti dal contenuto:
  *

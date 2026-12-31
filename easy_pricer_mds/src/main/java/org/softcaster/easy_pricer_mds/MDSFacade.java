@@ -138,7 +138,7 @@ public class MDSFacade {
     private org.softcaster.core.data.AcDcBcyLinkDAO acDcBcyLinkDAO;
 
     // batch delle volatilita' (conf/params.xml): cartella dei file CSV e superfici da caricare
-    public static final String CME_VOL_DIRECTORY = "CME_VOL_DIRECTORY";
+    public static final String IMPORT_DIRECTORY = "IMPORT_DIRECTORY";
     public static final String CME_VOL_SURFACES = "CME_VOL_SURFACES";
 
     @Autowired
@@ -389,18 +389,18 @@ public class MDSFacade {
     }
 
     /**
-     * Cartella dei file CSV delle volatilita' (CME_VOL_DIRECTORY in
+     * Cartella dei file da importare, volatilita' e prezzi dei titoli (IMPORT_DIRECTORY in
      * conf/params.xml), vuota se l'import non e' configurato.
      * @return 
      */
-    public String getCmeDirectory() {
-        return org.softcaster.commons.xml.ParamsMgr.getInstance().getParamValue(CME_VOL_DIRECTORY);
+    public String getImportDirectory() {
+        return org.softcaster.commons.xml.ParamsMgr.getInstance().getParamValue(IMPORT_DIRECTORY);
     }
 
     /**
-     * Superfici da caricare (CME_VOL_SURFACES in conf/params.xml): elenco
-     * separato da virgole di superficie:opzione:future[:strikeScale], es.
-     * EURUSD-VOL:EUU:6E.
+     * Future CME delle superfici su cambi (CME_VOL_SURFACES in
+     * conf/params.xml): elenco separato da virgole di superficie:future, es.
+     * EURUSD-VOL:6E.
      * @return 
      */
     public String getCmeSurfaces() {
