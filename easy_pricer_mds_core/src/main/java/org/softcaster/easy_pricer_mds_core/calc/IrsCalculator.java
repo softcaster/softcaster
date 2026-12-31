@@ -121,8 +121,8 @@ public class IrsCalculator {
             return;
         }
         FloatingRateTerms terms = irs.floatingTerms(leg);
-        if (terms.getSpread() == null || terms.getIndexMonths() == null) {
-            throw new IllegalArgumentException(leg.getDescription() + ": missing spread or index tenor");
+        if (terms.getSpread() == null || terms.getProjectionIndex() == null) {
+            throw new IllegalArgumentException(leg.getDescription() + ": missing spread or reference index");
         }
         if (terms.getFloor() != null || terms.getCap() != null) {
             throw new IllegalArgumentException(leg.getDescription() + ": floor and cap are not supported");
@@ -224,9 +224,9 @@ public class IrsCalculator {
         String code2 = projectionCurveCode(irs, LegType.LEG_2, projectionLeg2);
         // basis: con la stessa curva per due indici diversi il basis sparisce senza che si veda
         if (code1 != null && code1.equals(code2)
-                && !Objects.equals(irs.getFloatingTerms().getIndexMonths(), irs.getFloatingTermsLeg2().getIndexMonths())) {
+                && irs.getFloatingTerms().indexMonths() != irs.getFloatingTermsLeg2().indexMonths()) {
             throw new IllegalArgumentException("Both legs would be projected on " + code1 + " although their index tenors differ ("
-                    + irs.getFloatingTerms().getIndexMonths() + " and " + irs.getFloatingTermsLeg2().getIndexMonths()
+                    + irs.getFloatingTerms().indexMonths() + " and " + irs.getFloatingTermsLeg2().indexMonths()
                     + " months): set the projection curve of each leg");
         }
         return new CurveCodes(discountCode, code1, code2);
@@ -275,7 +275,7 @@ public class IrsCalculator {
         // curva senza spread di credito: serve solo a leggere i tassi a termine dell'indice
         DiscountCurve projection = checkDate(projectionCurveCode, marketDataService.getYieldCurve(projectionCurveCode), valuationDate);
         return SwapLegInput.floating(irs.getNotional(), schedule,
-                new FloatingCouponProjector.Terms(terms.getSpread(), null, terms.getIndexMonths(),
+                new FloatingCouponProjector.Terms(terms.getSpread(), null, terms.indexMonths(),
                         terms.getFixingLagDays() == null ? 0 : terms.getFixingLagDays(), irs.daycount(leg), irs.frequency(leg)),
                 projection);
     }

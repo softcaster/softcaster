@@ -13,7 +13,9 @@ public enum CouponProjectionMethod implements IdentifiableEnum {
     LAST_COUPON(1, "LAST_COUPON", "Last Coupon"),
     FORWARD_CURVE(2, "FORWARD_CURVE", "Forward Curve"),
     HIST_SERIE(3, "HIST_SERIE", "Historical Serie"),
-    NONE(4, "NONE", "None");
+    NONE(4, "NONE", "None"),
+    // ultimo fixing pubblicato dell'indice + spread
+    CURRENT_INDEX(5, "CURRENT_INDEX", "Current Index");
 
     private final int id;
     private final String code;

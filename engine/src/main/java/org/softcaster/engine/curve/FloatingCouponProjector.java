@@ -6,6 +6,7 @@ package org.softcaster.engine.curve;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
 import org.softcaster.engine.cashflow.CashFlow;
@@ -26,9 +27,6 @@ import org.softcaster.engine.enums.Frequency;
  * Simplifications: single-curve forwards (no basis between tenors), no
  * convexity or timing adjustment, floor valued at its intrinsic value only.
  *
- * Not compiled against your project: CashFlow, Frequency and
- * DaycountBasis.calculate(...) are used as I have seen them in your code; adapt
- * the points marked ADAPT.
  */
 public final class FloatingCouponProjector {
 
@@ -73,9 +71,7 @@ public final class FloatingCouponProjector {
             BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
         List<CashFlow> out = new ArrayList<>(flows.size());
         for (CashFlow cf : flows) {
-            // shiftBusinessDays(date, n): date moved by n business days (negative = earlier). ADAPT: your TARGET calendar
-            LocalDate fixingDate = shiftBusinessDays.apply(cf.accrualStart(), -terms.fixingLagDays());
-            if (!fixingDate.isAfter(valuationDate) || cf.cashFlowStatus() != CashFlowStatus.ESTIMATED) {
+            if (isFixed(cf, valuationDate, terms, shiftBusinessDays)) {
                 out.add(cf);                                   
                 continue;
             }
@@ -83,6 +79,61 @@ public final class FloatingCouponProjector {
             out.add(projectCoupon(cf, projectionCurve, terms, outstandingBalance));
         }
         return out;
+    }
+
+    private static boolean isFixed(CashFlow cf, LocalDate valuationDate, Terms terms,
+            BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
+        // shiftBusinessDays(date, n): date moved by n business days (negative = earlier). ADAPT: your TARGET calendar
+        LocalDate fixingDate = shiftBusinessDays.apply(cf.accrualStart(), -terms.fixingLagDays());
+        return !fixingDate.isAfter(valuationDate) || cf.cashFlowStatus() != CashFlowStatus.ESTIMATED;
+    }
+
+    /**
+     * Annual rate (decimal, spread included) of the last fixed coupon, read
+     * from its amount; the same coupons kept as stored by project count as
+     * fixed.
+     *
+     * @throws IllegalArgumentException no fixed coupon in the schedule
+     */
+    public static double lastCouponRate(List<CashFlow> flows, LocalDate valuationDate, Terms terms,
+            double outstandingBalance, BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
+        CashFlow last = flows.stream()
+                .filter(cf -> isFixed(cf, valuationDate, terms, shiftBusinessDays))
+                .max(Comparator.comparing(CashFlow::accrualStart))
+                .orElseThrow(() -> new IllegalArgumentException("No fixed coupon to repeat"));
+        return last.interest() / (outstandingBalance
+                * terms.accrualDaycount().calculate(last.accrualStart(), last.accrualEnd(), terms.frequency()));
+    }
+
+    /**
+     * Like project, but the coupons not fixed yet repeat the rate of the last
+     * fixed one (no projection curve). Spread, floor and cap are already in
+     * that rate.
+     */
+    public static List<CashFlow> repeatLastCoupon(List<CashFlow> flows, LocalDate valuationDate, Terms terms,
+            double outstandingBalance, BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
+        double rate = lastCouponRate(flows, valuationDate, terms, outstandingBalance, shiftBusinessDays);
+        return atRate(flows, rate, valuationDate, terms, outstandingBalance, shiftBusinessDays);
+    }
+
+    /**
+     * Like project, but every coupon not fixed yet pays the given index rate
+     * (e.g. the last published fixing) plus the spread, floored if the bond has
+     * a floor.
+     *
+     * @param indexRate decimal, spread excluded
+     */
+    public static List<CashFlow> atIndexRate(List<CashFlow> flows, double indexRate, LocalDate valuationDate, Terms terms,
+            double outstandingBalance, BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
+        return atRate(flows, couponRate(indexRate, terms), valuationDate, terms, outstandingBalance, shiftBusinessDays);
+    }
+
+    private static List<CashFlow> atRate(List<CashFlow> flows, double rate, LocalDate valuationDate, Terms terms,
+            double outstandingBalance, BiFunction<LocalDate, Integer, LocalDate> shiftBusinessDays) {
+        return flows.stream()
+                .map(cf -> isFixed(cf, valuationDate, terms, shiftBusinessDays) ? cf
+                : withRate(cf, rate, terms, outstandingBalance))
+                .toList();
     }
 
     /**
@@ -121,10 +172,15 @@ public final class FloatingCouponProjector {
         // Euribor is a simple rate ACT/360 over its own tenor, whatever the bond day count is
         double forward = projectionCurve.getForwardRate(indexStart, indexEnd, DaycountBasis.ACT_360, Compounding.SIMPLE);
 
-        double rate = forward + terms.spread();
-        if (terms.floor() != null) {
-            rate = Math.max(rate, terms.floor());
-        }
+        return withRate(cf, couponRate(forward, terms), terms, outstandingBalance);
+    }
+
+    private static double couponRate(double indexRate, Terms terms) {
+        double rate = indexRate + terms.spread();
+        return terms.floor() == null ? rate : Math.max(rate, terms.floor());
+    }
+
+    private static CashFlow withRate(CashFlow cf, double rate, Terms terms, double outstandingBalance) {
         double yearFraction = terms.accrualDaycount().calculate(cf.accrualStart(), cf.accrualEnd(), terms.frequency());
         double interest = outstandingBalance * rate * yearFraction;                       // ADAPT: balance during the period
 

@@ -61,6 +61,19 @@ export const FltBondPForm = ({ masterDataList, discountCurveList, data, results,
         const source = discountCurveList.find(c => c.code === code)?.source;
         return code && (source ? `${code} - ${source}` : code);
     };
+    // come sono state stimate le cedole future
+    const projection = () => {
+        switch (results.projectionMethod) {
+            case 'LAST_COUPON':
+                return 'Last coupon repeated';
+            case 'CURRENT_INDEX':
+                return results.indexFixingDate
+                    ? `Index fixing of ${results.indexFixingDate.split('-').reverse().join('/')} + spread`
+                    : 'Index rate typed + spread';
+            default:
+                return describe(results.projectionCurve);
+        }
+    };
     const percent = (value?: number) => value != null ? value * 100 : null;
 
     return (
@@ -95,13 +108,13 @@ export const FltBondPForm = ({ masterDataList, discountCurveList, data, results,
                         inputStyle={{ textAlign: 'right' }}
                         className="w-full" />
                 </div>
-                {/* vuota = curva di proiezione in anagrafica */}
+                {/* vuota = metodo in anagrafica: curva del titolo, ultima cedola o indice corrente */}
                 <YCurveField
                     label="Projection Curve"
                     value={projectionCurves.find(c => c.code === data.projectionCurve) || null}
                     options={projectionCurves}
                     onChange={(val) => updateRequest('projectionCurve', val?.code ?? '')}
-                    placeholder="Linked to the bond"
+                    placeholder="Method of the bond"
                     showClear
                 />
                 {/* vuota = curva collegata al titolo (issuer_curve_link, poi ac_dc_bcy_link) */}
@@ -114,12 +127,12 @@ export const FltBondPForm = ({ masterDataList, discountCurveList, data, results,
                     showClear
                 />
                 <div className="col-12 md:col-3">
-                    {/* livello corrente dell'indice: serve solo al discount margin e alle sue duration */}
+                    {/* livello corrente dell'indice: discount margin e, con CURRENT_INDEX, cedole future */}
                     <label className="block mb-2 font-bold text-sm">Index rate %</label>
                     <InputNumber
                         value={percent(data.referenceRate)}
                         onValueChange={(e) => updateRequest('referenceRate', e.value != null ? e.value / 100 : undefined)}
-                        mode="decimal" minFractionDigits={3} maxFractionDigits={5} placeholder="From projection curve"
+                        mode="decimal" minFractionDigits={3} maxFractionDigits={5} placeholder="From projection"
                         inputStyle={{ textAlign: 'right' }}
                         className="w-full" />
                 </div>
@@ -129,7 +142,7 @@ export const FltBondPForm = ({ masterDataList, discountCurveList, data, results,
                 <ResultField label="Reference - theoretical price" value={results.priceDifference} />
                 <ResultField label="Gross accrued interest" value={results.accruedInterest} />
                 {/* sulle cedole proiettate */}
-                <ResultField label="Gross yield to maturity" value={percent(results.yieldToMaturity)} note={describe(results.projectionCurve)} />
+                <ResultField label="Gross yield to maturity" value={percent(results.yieldToMaturity)} note={projection()} />
 
                 <ResultField label="Discount margin (bp)" digits={2}
                     value={results.discountMargin != null ? results.discountMargin * 10000 : null}

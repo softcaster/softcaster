@@ -276,17 +276,14 @@ public class LoanDealService {
             if (r.floor != null && r.cap != null && r.floor > r.cap) {
                 throw new IllegalArgumentException("Floor above cap");
             }
-            terms.setIndexMonths(r.indexMonths == null ? 6 : r.indexMonths);
             terms.setFixingLagDays(r.fixingLagDays == null ? 2 : r.fixingLagDays);
             terms.setFixingDayType(FixingDayType.BUSINESS_DAYS);
             terms.setCouponPm(CouponProjectionMethod.LAST_COUPON);
-            RefRateIndex index = null;
-            if (r.indexCode != null && !r.indexCode.isBlank()) {
-                Tenor tenor = Tenor.fromCode(terms.getIndexMonths() + "M");
-                index = refRateIndexDAO.findByCodeAndTenor(r.indexCode, tenor);
-                if (index == null) {
-                    throw new NoSuchElementException("Index not found: " + r.indexCode + " " + tenor.getCode());
-                }
+            String indexCode = require(r.indexCode == null || r.indexCode.isBlank() ? null : r.indexCode, "indexCode");
+            Tenor tenor = Tenor.fromCode(require(r.indexMonths, "indexMonths") + "M");
+            RefRateIndex index = refRateIndexDAO.findByCodeAndTenor(indexCode, tenor);
+            if (index == null) {
+                throw new NoSuchElementException("Index not found: " + indexCode + " " + tenor.getCode());
             }
             terms.setProjectionIndex(index);
         }

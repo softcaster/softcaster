@@ -2,6 +2,7 @@ package org.softcaster.easy_pricer_mds_core.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.Serializable;
+import java.time.LocalDate;
 import java.util.List;
 import org.softcaster.engine.cashflow.AmortizedCostPeriod;
 import org.softcaster.engine.dto.DeliveryOptionResult;
@@ -37,9 +38,13 @@ public class PricingResponse implements Serializable {
     public Double marginDuration = null;
     // sensibilita' ai tassi: cedole e sconto si muovono insieme (circa il tempo al prossimo fixing)
     public Double realMarginDuration = null;
+    // metodo usato per le cedole future (CouponProjectionMethod.code)
+    public String projectionMethod = null;
     // curva delle cedole future e livello dell'indice usati (indicati o del titolo)
     public String projectionCurve = null;
     public Double referenceRate = null;
+    // CURRENT_INDEX: data del fixing usato, null se il livello e' nella request
+    public LocalDate indexFixingDate = null;
     public List<AmortizedCostPeriod> acpList = null;
 
     // -- forward / future

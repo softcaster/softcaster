@@ -101,9 +101,9 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
 
     const floatingTerms = (
         <Grid>
-            <Field label="Index" col={3} hint="Optional; needed for the fixings of the end of day">
+            <Field label="Index" col={3} hint="Required; its fixings are applied by the end of day">
                 <IndexDropdown code={value.indexCode} months={value.indexMonths} disabled={readOnly}
-                    onChange={(indexCode, months) => onChange({ ...value, indexCode, indexMonths: months ?? 6 })} />
+                    onChange={(indexCode, indexMonths) => onChange({ ...value, indexCode, indexMonths })} />
             </Field>
             <Field label="Spread %" col={3}>
                 <NumberInput value={value.spreadPct} disabled={readOnly} onChange={(v) => set('spreadPct', v)} digits={4} />

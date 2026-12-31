@@ -44,7 +44,7 @@ const LegSection = ({ title, value, onChange, currency, enums, readOnly }: {
                 </Field>
             ) : (
                 <>
-                    <Field label="Index" col={3} hint="Fixed once per period, whatever its tenor. Empty = tenor of the leg frequency, fixings entered by hand only">
+                    <Field label="Index" col={3} hint="Required. Fixed once per period, whatever its tenor; independent of the leg frequency">
                         <IndexDropdown code={value.indexCode} months={value.indexMonths} disabled={readOnly}
                             onChange={(indexCode, indexMonths) => onChange({ ...value, indexCode, indexMonths })} />
                     </Field>

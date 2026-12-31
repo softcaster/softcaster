@@ -48,6 +48,16 @@ public enum Tenor implements IdentifiableEnum {
         return description;
     }
 
+    /**
+     * Durata in mesi; errore per le scadenze piu' brevi di un mese.
+     */
+    public int months() {
+        if (!code.endsWith("M")) {
+            throw new IllegalArgumentException("Index tenor " + code + " is not in months");
+        }
+        return Integer.parseInt(code.substring(0, code.length() - 1));
+    }
+
     public static Tenor fromId(int id) {
         return IdentifiableEnum.fromId(Tenor.class, id);
     }

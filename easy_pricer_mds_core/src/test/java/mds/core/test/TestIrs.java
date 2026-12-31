@@ -21,6 +21,7 @@ import org.softcaster.engine.enums.Form;
 import org.softcaster.engine.enums.Frequency;
 import org.softcaster.engine.enums.LegType;
 import org.softcaster.engine.enums.RollConvention;
+import org.softcaster.engine.enums.Tenor;
 import org.softcaster.engine.enums.TypeOfInterest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -88,12 +89,12 @@ public class TestIrs implements CommandLineRunner {
             IrsMasterData spot = fixedFloating(new Calendar(currencyDAO.findByIsoCode("EUR")).getNextBusinessDate(today, 2), 5, 2.5);
             print(roundTrip("FIX/FLT 5Y spot start", spot));
 
-            // basis 6M contro 3M: senza indice sulle gambe le curve vanno indicate
+            // basis 6M contro 3M: con la stessa curva sulle due gambe va rifiutato
             IrsMasterData basis = basis(today, 5);
             basis.getCashFlows().addAll(irsCalculator.generateCashFlows(basis, new Calendar(basis.getCurrency())));
             basis = irsDAO.create(basis);
             try {
-                irsCalculator.irsValuation(basis, null, null, null, null);
+                irsCalculator.irsValuation(basis, null, null, "FMIRS", "FMIRS");
                 check(false, "basis on one curve accepted");
             } catch (IllegalArgumentException e) {
                 System.out.println("OK rejected: " + e.getMessage());
@@ -146,8 +147,7 @@ public class TestIrs implements CommandLineRunner {
         irs.setInterestRateLeg2(0.);
         irs.setFrequencyLeg2(Frequency.SEMI_ANNUAL);
         irs.setDaycountLeg2(DaycountBasis.ACT_360);
-        fill(irs.getFloatingTermsLeg2(), 6, 0.);
-        irs.getFloatingTermsLeg2().setProjectionIndex(refRateIndexDAO.findByCodeAndTenor("EURIBOR", org.softcaster.engine.enums.Tenor.M6));
+        fill(irs.getFloatingTermsLeg2(), Tenor.M6, 0.);
         return irs;
     }
 
@@ -158,18 +158,18 @@ public class TestIrs implements CommandLineRunner {
         irs.setFrequency(Frequency.SEMI_ANNUAL);
         irs.setDaycount(DaycountBasis.ACT_360);
         irs.setAccrualDaycount(DaycountBasis.ACT_360);
-        fill(irs.getFloatingTerms(), 6, 0.);
+        fill(irs.getFloatingTerms(), Tenor.M6, 0.);
         irs.setTypeOfInterestLeg2(TypeOfInterest.FLOATING);
         irs.setInterestRateLeg2(0.);
         irs.setFrequencyLeg2(Frequency.QUARTERLY);
         irs.setDaycountLeg2(DaycountBasis.ACT_360);
-        fill(irs.getFloatingTermsLeg2(), 3, 0.0005);
+        fill(irs.getFloatingTermsLeg2(), Tenor.M3, 0.0005);
         return irs;
     }
 
-    private static void fill(FloatingRateTerms terms, int indexMonths, double spread) {
+    private void fill(FloatingRateTerms terms, Tenor tenor, double spread) {
         terms.setSpread(spread);
-        terms.setIndexMonths(indexMonths);
+        terms.setProjectionIndex(refRateIndexDAO.findByCodeAndTenor("EURIBOR", tenor));
         terms.setFixingLagDays(2);
         terms.setFixingDayType(FixingDayType.BUSINESS_DAYS);
         terms.setCouponPm(CouponProjectionMethod.FORWARD_CURVE);

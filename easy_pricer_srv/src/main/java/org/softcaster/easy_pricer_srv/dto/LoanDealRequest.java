@@ -44,8 +44,9 @@ public class LoanDealRequest {
     public Double spread;
     public Double floor;
     public Double cap;
+    // indice obbligatorio, per codice e scadenza (EURIBOR, 6)
     public String indexCode;
-    public Integer indexMonths = 6;
+    public Integer indexMonths;
     public Integer fixingLagDays = 2;
 
     // -- operazione (solo per la registrazione): BUY = la banca presta

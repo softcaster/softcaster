@@ -6,7 +6,13 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import org.softcaster.engine.cashflow.CashFlow;
+import org.softcaster.engine.dto.CashFlowSchedule;
+import org.softcaster.engine.dto.FRBInput;
+import org.softcaster.engine.dto.FRBResult;
+import org.softcaster.engine.dto.FloatingCouponSpec;
 import org.softcaster.engine.enums.CashFlowStatus;
+import org.softcaster.engine.enums.Compounding;
+import org.softcaster.engine.enums.CouponProjectionMethod;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
 
@@ -47,6 +53,23 @@ class FRBPricerTest {
         double margin = pricer.calculateDiscountMargin(flows(DaycountBasis.ACT_360, 0.03655), 100.88,
                 LocalDate.of(2026, 12, 31), DaycountBasis.ACT_360, FREQ, 0.0319063551704, SPREAD);
         assertEquals(47.70e-4, margin, 0.01e-4);
+    }
+
+    /** Rendimento lordo pubblicato da Borsa Italiana (3,7) per il CCT-eu ott 2030 a 100,99: Euribor 6M 3,162%, regolamento 4/1/2027. */
+    @Test
+    void yieldIsOnA365DayYear() {
+        List<CashFlow> flows = new ArrayList<>(flows(DaycountBasis.ACT_360, 0.03655));
+        for (int k = 1; k < 8; k++) {
+            CashFlow cf = flows.get(k);
+            flows.set(k, new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(), cf.principal(),
+                    100. * (0.03162 + SPREAD) * DaycountBasis.ACT_360.calculate(cf.accrualStart(), cf.accrualEnd(), FREQ),
+                    cf.outstandingBalance(), cf.cashFlowStatus()));
+        }
+        CashFlowSchedule schedule = new CashFlowSchedule(flows, DaycountBasis.ACT_360, FREQ, Compounding.COMPOUNDED);
+        FRBResult r = pricer.calculate(new FRBInput("CCT", LocalDate.of(2027, 1, 4), 100.99, schedule,
+                new FloatingCouponSpec(0.03162, SPREAD, CouponProjectionMethod.CURRENT_INDEX, null, null)));
+        assertEquals(0.03696, r.analytics().yield(), 0.5e-5);
+        assertEquals(0.82238, r.analytics().accruedInterest(), 1e-5);
     }
 
     @Test

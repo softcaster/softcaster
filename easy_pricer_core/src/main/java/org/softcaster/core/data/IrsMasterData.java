@@ -94,7 +94,6 @@ public class IrsMasterData extends CashFlowMasterData {
     @AttributeOverride(name = "projectionCurveId", column = @Column(name = "projection_curve_leg2"))
     @AttributeOverride(name = "couponPm", column = @Column(name = "coupon_pm_leg2"))
     @AttributeOverride(name = "fixingLagDays", column = @Column(name = "fixing_lag_days_leg2"))
-    @AttributeOverride(name = "indexMonths", column = @Column(name = "index_months_leg2"))
     @AttributeOverride(name = "fixingDayType", column = @Column(name = "fixing_day_type_leg2"))
     @AssociationOverride(name = "projectionIndex", joinColumns = @JoinColumn(name = "projection_index_leg2"))
     private FloatingRateTerms floatingTermsLeg2 = new FloatingRateTerms();

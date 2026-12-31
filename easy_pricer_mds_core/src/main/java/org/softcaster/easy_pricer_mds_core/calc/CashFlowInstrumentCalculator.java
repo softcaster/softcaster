@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.softcaster.core.data.AcDcBcyLinkDAO;
 import org.softcaster.core.data.FltSecurityMasterData;
 import org.softcaster.core.data.MasterData;
+import org.softcaster.core.data.MarketQuote;
 import org.softcaster.core.data.SecurityMasterData;
 import org.softcaster.core.data.SecurityMasterDataDAO;
 import org.softcaster.easy_pricer_mds_core.Calendar;
@@ -213,32 +214,56 @@ public class CashFlowInstrumentCalculator {
 
     /**
      * Titolo a tasso variabile: le cedole future vengono dalla curva indicata
-     * (projectionCurve) o, se vuota, da quella in anagrafica; lo sconto del
+     * (projectionCurve) o, se vuota, dal metodo in anagrafica: FORWARD_CURVE =
+     * curva del titolo, LAST_COUPON = tasso dell'ultima cedola fissata,
+     * CURRENT_INDEX = ultimo fixing dell'indice alla data indicata (o il
+     * livello scritto nella request) + spread; gli altri metodi danno errore. Lo sconto del
      * prezzo teorico e' quello dei titoli a tasso fisso. Rendimento, duration e
      * DV01 sono sui flussi proiettati, a cedole ferme.
      */
     private PricingResponse fltValuation(PricingRequest request, FltSecurityMasterData flt) {
         requireCashFlows(flt);
-        if (flt.getSpread() == null || flt.getIndexMonths() == null || flt.getFixingLagDays() == null) {
-            throw new IllegalArgumentException("Spread, index tenor or fixing lag missing for " + flt.getCode());
+        if (flt.getSpread() == null || flt.getFixingLagDays() == null) {
+            throw new IllegalArgumentException("Spread or fixing lag missing for " + flt.getCode());
         }
         LocalDate valuationDate = valuationDate(flt, request.referenceDate);
-        String curveCode = request.projectionCurve == null || request.projectionCurve.isBlank()
-                ? fltHelper.projectionCurveCode(flt) : request.projectionCurve;
-        if (curveCode == null) {
-            throw new IllegalArgumentException("No projection curve linked to " + flt.getCode() + ": choose one");
+        boolean curveChosen = request.projectionCurve != null && !request.projectionCurve.isBlank();
+        CouponProjectionMethod method = curveChosen ? CouponProjectionMethod.FORWARD_CURVE : fltHelper.projectionMethod(flt);
+        String curveCode = null;
+        List<CashFlow> flows;
+        double referenceRate;
+        LocalDate fixingDate = null;
+        if (method == CouponProjectionMethod.LAST_COUPON) {
+            flows = fltHelper.repeatLastCoupon(flt);
+            referenceRate = request.referenceRate != null ? request.referenceRate
+                    : fltHelper.lastCouponRate(flt) - flt.getSpread();
+        } else if (method == CouponProjectionMethod.CURRENT_INDEX) {
+            if (request.referenceRate != null) {
+                referenceRate = request.referenceRate;
+            } else {
+                MarketQuote fixing = fltHelper.currentFixing(flt, request.referenceDate);
+                referenceRate = fixing.getPrice().doubleValue();
+                fixingDate = fixing.getBusinessDate();
+            }
+            flows = fltHelper.atIndexRate(flt, referenceRate);
+        } else {
+            curveCode = curveChosen ? request.projectionCurve : fltHelper.projectionCurveCode(flt);
+            if (curveCode == null) {
+                throw new IllegalArgumentException("No projection curve linked to " + flt.getCode() + ": choose one");
+            }
+            // le cedole non contengono il rischio emittente: niente curve con spread
+            if (!(loadCurve(curveCode, valuationDate) instanceof YieldCurve projectionCurve)) {
+                throw new IllegalArgumentException("Curve " + curveCode + " includes a credit spread: it cannot project the coupons");
+            }
+            flows = fltHelper.project(flt, projectionCurve);
+            referenceRate = request.referenceRate != null ? request.referenceRate
+                    : projectionCurve.getForwardRate(valuationDate, valuationDate.plusMonths(fltHelper.indexMonths(flt)),
+                            DaycountBasis.ACT_360, Compounding.SIMPLE);
         }
-        // le cedole non contengono il rischio emittente: niente curve con spread
-        if (!(loadCurve(curveCode, valuationDate) instanceof YieldCurve projectionCurve)) {
-            throw new IllegalArgumentException("Curve " + curveCode + " includes a credit spread: it cannot project the coupons");
-        }
-        double referenceRate = request.referenceRate != null ? request.referenceRate
-                : projectionCurve.getForwardRate(valuationDate, valuationDate.plusMonths(flt.getIndexMonths()),
-                        DaycountBasis.ACT_360, Compounding.SIMPLE);
-        CashFlowSchedule schedule = new CashFlowSchedule(fltHelper.project(flt, projectionCurve), flt.getAccrualDaycount(),
+        CashFlowSchedule schedule = new CashFlowSchedule(flows, flt.getAccrualDaycount(),
                 flt.getFrequency(), flt.getCompounding());
         FRBResult result = fltIncomeValuation(new FRBInput(flt.getCode(), valuationDate, request.referencePrice, schedule,
-                new FloatingCouponSpec(referenceRate, flt.getSpread(), CouponProjectionMethod.FORWARD_CURVE, curveCode, null)));
+                new FloatingCouponSpec(referenceRate, flt.getSpread(), method, curveCode, null)));
         CashFlowAnalytics a = result.analytics();
 
         PricingResponse response = new PricingResponse();
@@ -249,8 +274,10 @@ public class CashFlowInstrumentCalculator {
         response.discountMargin = result.discountMargin();
         response.marginDuration = result.marginDuration();
         response.realMarginDuration = result.realMarginDuration();
+        response.projectionMethod = method.getCode();
         response.projectionCurve = curveCode;
         response.referenceRate = referenceRate;
+        response.indexFixingDate = fixingDate;
         addTheoreticalPrice(request, flt, schedule, response);
         return response;
     }

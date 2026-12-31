@@ -19,7 +19,7 @@ import org.softcaster.engine.enums.FixingDayType;
  * e mutui (flt_loan_master_data): stesse colonne nelle due tabelle.
  *
  * Cedola/rata = indice (projectionIndex, fissato fixingLagDays prima
- * dell'inizio del periodo, durata indexMonths) + spread, limitato da floor e
+ * dell'inizio del periodo, della durata dell'indice) + spread, limitato da floor e
  * cap. spread, floor e cap in decimale (0.0075 = 75 punti base).
  */
 @Embeddable
@@ -50,9 +50,6 @@ public class FloatingRateTerms implements Serializable {
 
     @Column(name = "fixing_lag_days")
     private Integer fixingLagDays;
-
-    @Column(name = "index_months")
-    private Integer indexMonths;
 
     @Convert(converter = FixingDayTypeConverter.class)
     @Column(name = "fixing_day_type")
@@ -114,14 +111,16 @@ public class FloatingRateTerms implements Serializable {
         this.fixingLagDays = fixingLagDays;
     }
 
-    public Integer getIndexMonths() {
-        return indexMonths;
+    /**
+     * Durata in mesi dell'indice (6 per EURIBOR 6M). Da chiamare con l'indice
+     * caricato o in transazione.
+     */
+    public int indexMonths() {
+        if (projectionIndex == null || projectionIndex.getTenor() == null) {
+            throw new IllegalArgumentException("Reference index or its tenor missing");
+        }
+        return projectionIndex.getTenor().months();
     }
-
-    public void setIndexMonths(Integer indexMonths) {
-        this.indexMonths = indexMonths;
-    }
-
     public FixingDayType getFixingDayType() {
         return fixingDayType;
     }

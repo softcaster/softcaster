@@ -50,6 +50,8 @@ export interface PricingResponse {
     shortBondYield?: number;
     marginDuration?: number;
     realMarginDuration?: number; // floating rate bond: sensibilita' ai tassi (cedole e sconto insieme)
+    indexFixingDate?: string;    // CURRENT_INDEX: data del fixing, vuota se il livello e' scritto nel form
+    projectionMethod?: string;   // floating rate bond: metodo usato per le cedole future
     projectionCurve?: string;    // floating rate bond: curva usata per le cedole future
     referenceRate?: number;      // floating rate bond: indice usato per il discount margin
     // forward / future

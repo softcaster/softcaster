@@ -13,7 +13,7 @@ export interface IrsLegForm {
     rollConvention: string;
     spreadBp: number | null;
     indexCode: string;
-    /** scadenza dell'indice, indipendente dalla frequenza; null senza indice */
+    /** scadenza dell'indice, indipendente dalla frequenza; null finche' non si sceglie */
     indexMonths: number | null;
     fixingLagDays: number | null;
     projectionCurve: string;
@@ -66,7 +66,7 @@ const legFromDto = (dto: IrsLegDto): IrsLegForm => ({
     // arrotondato: 0.0007 * 10000 non e' esattamente 7
     spreadBp: dto.spread === null ? 0 : Math.round(dto.spread * 1e8) / 1e4,
     indexCode: dto.indexCode ?? '',
-    indexMonths: dto.indexCode ? dto.indexMonths : null,
+    indexMonths: dto.indexMonths,
     fixingLagDays: dto.fixingLagDays ?? 2,
     projectionCurve: dto.projectionCurve ?? '',
     currentFixingPct: null,
@@ -95,7 +95,7 @@ const legRequest = (l: IrsLegForm): IrsLegInput => ({
     ...(l.rateType === 'FLOATING' ? {
         spread: (l.spreadBp ?? 0) / 10000,
         indexCode: l.indexCode || undefined,
-        indexMonths: l.indexCode ? l.indexMonths : undefined,
+        indexMonths: l.indexMonths,
         fixingLagDays: l.fixingLagDays,
         projectionCurve: l.projectionCurve || undefined,
         currentIndexFixing: fromPercent(l.currentFixingPct),

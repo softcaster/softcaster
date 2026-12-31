@@ -48,7 +48,7 @@ public record IrsDto(
         return new Leg(irs.typeOfInterest(leg).getCode(), irs.interestRate(leg), irs.frequency(leg).getCode(),
                 irs.daycount(leg).getCode(), irs.rollConvention(leg).getCode(), terms.getSpread(),
                 terms.getProjectionIndex() == null ? null : terms.getProjectionIndex().getCode(),
-                terms.getIndexMonths(), terms.getFixingLagDays(),
+                terms.getProjectionIndex() == null ? null : terms.indexMonths(), terms.getFixingLagDays(),
                 terms.getProjectionCurveId() == null ? null : curveCode.apply(terms.getProjectionCurveId()), irs.cashFlows(leg).size());
     }
 }

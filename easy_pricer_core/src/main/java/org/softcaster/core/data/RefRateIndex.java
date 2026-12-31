@@ -113,7 +113,7 @@ public class RefRateIndex implements Serializable {
         }
 
         return refRateIndexId != null
-                && refRateIndexId.equals(that.refRateIndexId);
+                && refRateIndexId.equals(that.getRefRateIndexId()); // getter: that puo' essere un proxy
     }
 
     @Override

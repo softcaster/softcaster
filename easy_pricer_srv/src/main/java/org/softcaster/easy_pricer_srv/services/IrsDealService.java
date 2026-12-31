@@ -303,19 +303,17 @@ public class IrsDealService {
             throw new IllegalArgumentException(name + ": frequency " + frequency.getCode() + " not allowed");
         }
         terms.setSpread(leg.spread == null ? 0. : leg.spread);
-        terms.setIndexMonths(leg.indexMonths == null ? 12 / frequency.getYearFraction() : leg.indexMonths);
         terms.setFixingLagDays(leg.fixingLagDays == null ? 2 : leg.fixingLagDays);
         terms.setFixingDayType(FixingDayType.BUSINESS_DAYS);
         terms.setCouponPm(CouponProjectionMethod.FORWARD_CURVE);
-        if (leg.indexCode != null && !leg.indexCode.isBlank()) {
-            // codice e scadenza: i fixing di un'altra scadenza entrerebbero nei flussi senza errori
-            Tenor tenor = Tenor.fromCode(terms.getIndexMonths() + "M");
-            RefRateIndex index = refRateIndexDAO.findByCodeAndTenor(leg.indexCode, tenor);
-            if (index == null) {
-                throw new NoSuchElementException(name + ": index not found: " + leg.indexCode + " " + tenor.getCode());
-            }
-            terms.setProjectionIndex(index);
+        // codice e scadenza: i fixing di un'altra scadenza entrerebbero nei flussi senza errori
+        String indexCode = require(leg.indexCode == null || leg.indexCode.isBlank() ? null : leg.indexCode, name + ".indexCode");
+        Tenor tenor = Tenor.fromCode(require(leg.indexMonths, name + ".indexMonths") + "M");
+        RefRateIndex index = refRateIndexDAO.findByCodeAndTenor(indexCode, tenor);
+        if (index == null) {
+            throw new NoSuchElementException(name + ": index not found: " + indexCode + " " + tenor.getCode());
         }
+        terms.setProjectionIndex(index);
         if (leg.projectionCurve != null && !leg.projectionCurve.isBlank()) {
             YieldCurveEntity curve = yieldCurveEntityDAO.findByCode(leg.projectionCurve);
             if (curve == null) {
@@ -337,9 +335,9 @@ public class IrsDealService {
             return irs.interestRate(leg) + "%";
         }
         FloatingRateTerms terms = irs.floatingTerms(leg);
-        String index = terms.getProjectionIndex() == null ? "Floating" : terms.getProjectionIndex().getCode();
+        String index = terms.getProjectionIndex().getCode();
         double spreadBp = Math.round(terms.getSpread() * 1e6) / 100.;
-        return index + " " + terms.getIndexMonths() + "M" + (spreadBp == 0. ? "" : (spreadBp > 0 ? " +" : " ") + spreadBp + "bp");
+        return index + " " + terms.indexMonths() + "M" + (spreadBp == 0. ? "" : (spreadBp > 0 ? " +" : " ") + spreadBp + "bp");
     }
 
     // ------------------------------------------------------------------------
@@ -349,12 +347,12 @@ public class IrsDealService {
     /**
      * Periodo di una gamba con il suo indice: identifica un fixing applicato.
      */
-    private record FixingKey(LegType leg, LocalDate start, Integer indexId, Integer indexMonths) {
+    private record FixingKey(LegType leg, LocalDate start, Integer indexId) {
 
         static FixingKey of(IrsMasterData irs, CashFlowItem item) {
             FloatingRateTerms terms = irs.floatingTerms(item.getLegType());
             return new FixingKey(item.getLegType(), item.getStartDate().toLocalDate(),
-                    terms.getProjectionIndex() == null ? null : terms.getProjectionIndex().getRefRateIndexId(), terms.getIndexMonths());
+                    terms.getProjectionIndex() == null ? null : terms.getProjectionIndex().getRefRateIndexId());
         }
     }
 

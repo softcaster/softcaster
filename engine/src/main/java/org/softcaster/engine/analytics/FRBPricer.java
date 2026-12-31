@@ -17,9 +17,10 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
 
     @Override
     public FRBResult calculate(FRBInput input) {
-        // ytm
+        // ytm su anni di 365 giorni, confrontabile con i titoli a tasso fisso
+        DaycountBasis yieldDaycount = yieldDaycount(input.schedule().daycount());
         double ytm = calculateYtm(input.schedule().flows(), input.cleanPrice(), input.valuationDate(),
-                input.schedule().daycount(), input.schedule().compounding(), input.schedule().frequency());
+                yieldDaycount, input.schedule().compounding(), input.schedule().frequency());
 
         // accruals 
         double accruedInterest = calculateAccruedInterest(input.schedule().flows(), input.valuationDate(),
@@ -27,7 +28,7 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
 
         // mod duration
         double modifiedDuration = calculateModifiedDuration(input.schedule().flows(), ytm, input.valuationDate(),
-                input.schedule().daycount(), input.schedule().compounding(), input.schedule().frequency());
+                yieldDaycount, input.schedule().compounding(), input.schedule().frequency());
 
         // dv01
         double dv01 = (input.cleanPrice() + accruedInterest) * modifiedDuration * 0.0001;
@@ -68,6 +69,16 @@ public class FRBPricer extends AbstractFixedIncomePricer<FRBInput, FRBResult> {
                 marginDuration,
                 realMarginDuration, null);
         return result;
+    }
+
+    /**
+     * Base dei tempi di rendimento e duration. ACT/360 e' la regola delle
+     * cedole: usata anche per lo sconto accorcerebbe l'anno a 360 giorni e
+     * abbasserebbe il rendimento. Il discount margin resta sulla base delle
+     * cedole, come la formula di mercato.
+     */
+    private static DaycountBasis yieldDaycount(DaycountBasis couponDaycount) {
+        return couponDaycount == DaycountBasis.ACT_360 ? DaycountBasis.ACT_365 : couponDaycount;
     }
 
     public double calculateDiscountMargin(List<CashFlow> flows, double cleanPrice, LocalDate valuationDate, DaycountBasis dcb, Frequency frequency, double currentRate, double spread) {

@@ -88,7 +88,7 @@ export interface LoanDealRequest {
     floor?: number | null;
     cap?: number | null;
     indexCode?: string;
-    indexMonths?: number;
+    indexMonths?: number | null;
     tradeDate?: string;
     side?: string;
     counterpartyId?: number | null;
@@ -359,7 +359,7 @@ export interface IrsLegInput {
     rollConvention: string;
     spread?: number | null;             // decimale
     indexCode?: string;
-    indexMonths?: number | null;        // vuota = il periodo della gamba
+    indexMonths?: number | null;        // scadenza dell'indice
     fixingLagDays?: number | null;
     projectionCurve?: string;           // vuota = curva di default
     currentIndexFixing?: number | null; // decimale, senza spread

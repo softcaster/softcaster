@@ -667,7 +667,7 @@ public class BondDlg extends javax.swing.JDialog {
         gridBagConstraints.insets = new java.awt.Insets(5, 5, 5, 5);
         idxPanel.add(jLabel24, gridBagConstraints);
 
-        jLabel25.setText("Spread(%)");
+        jLabel25.setText("Spread (decimal, 0.0075 = 0.75%)");
         gridBagConstraints = new java.awt.GridBagConstraints();
         gridBagConstraints.gridx = 1;
         gridBagConstraints.gridy = 0;
@@ -1080,7 +1080,6 @@ public class BondDlg extends javax.swing.JDialog {
     private void txtSpreadFocusLost(java.awt.event.FocusEvent evt) {//GEN-FIRST:event_txtSpreadFocusLost
         // TODO add your handling code here:
     }//GEN-LAST:event_txtSpreadFocusLost
-
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JComboBox<DaycountBasis> accrDaycount;
     private javax.swing.JPanel additionalPanel;

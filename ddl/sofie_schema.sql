@@ -1284,13 +1284,12 @@ CREATE TABLE public.fixing_day_type (
 CREATE TABLE public.flt_loan_master_data (
     id_master_data integer NOT NULL,
     spread numeric(28,10) NOT NULL,
-    projection_index integer,
+    projection_index integer NOT NULL,
     coupon_pm integer NOT NULL,
     fixing_lag_days integer DEFAULT 2 NOT NULL,
     fixing_day_type integer DEFAULT 2 NOT NULL,
     floor numeric(28,10),
     cap numeric(28,10),
-    index_months integer DEFAULT 6 NOT NULL,
     projection_curve integer,
     CONSTRAINT ck_flt_loan_floor_cap CHECK (((floor IS NULL) OR (cap IS NULL) OR (floor <= cap)))
 );
@@ -1303,12 +1302,11 @@ CREATE TABLE public.flt_loan_master_data (
 CREATE TABLE public.flt_security_master_data (
     id_master_data integer NOT NULL,
     spread numeric(28,10) NOT NULL,
-    projection_index integer,
+    projection_index integer NOT NULL,
     coupon_pm integer NOT NULL,
     fixing_lag_days integer DEFAULT 2 NOT NULL,
     fixing_day_type integer DEFAULT 2 NOT NULL,
     floor numeric(28,10),
-    index_months integer DEFAULT 6 NOT NULL,
     projection_curve integer,
     cap numeric(28,10)
 );
@@ -1707,7 +1705,6 @@ CREATE TABLE public.irs_master_data (
     projection_curve integer,
     coupon_pm integer,
     fixing_lag_days integer,
-    index_months integer,
     fixing_day_type integer,
     type_of_interest_leg2 integer NOT NULL,
     interest_rate_leg2 numeric(28,10) NOT NULL,
@@ -1721,9 +1718,8 @@ CREATE TABLE public.irs_master_data (
     projection_curve_leg2 integer,
     coupon_pm_leg2 integer,
     fixing_lag_days_leg2 integer,
-    index_months_leg2 integer,
     fixing_day_type_leg2 integer,
-    CONSTRAINT ck_irs_floating_leg2 CHECK (((type_of_interest_leg2 <> 2) OR (num_nulls(spread_leg2, index_months_leg2, fixing_lag_days_leg2) = 0))),
+    CONSTRAINT ck_irs_floating_leg2 CHECK (((type_of_interest_leg2 <> 2) OR (num_nulls(spread_leg2, projection_index_leg2, fixing_lag_days_leg2) = 0))),
     CONSTRAINT ck_irs_floor_cap CHECK (((floor IS NULL) OR (cap IS NULL) OR (floor <= cap))),
     CONSTRAINT ck_irs_floor_cap_leg2 CHECK (((floor_leg2 IS NULL) OR (cap_leg2 IS NULL) OR (floor_leg2 <= cap_leg2))),
     CONSTRAINT ck_irs_notional CHECK ((notional > (0)::numeric))

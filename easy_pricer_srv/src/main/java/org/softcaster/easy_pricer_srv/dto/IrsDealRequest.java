@@ -49,8 +49,8 @@ public class IrsDealRequest {
 
         // -- gamba variabile: spread in decimale (0.0005 = 5 bp)
         public Double spread;
+        // indice obbligatorio, per codice e scadenza (EURIBOR, 6)
         public String indexCode;
-        // vuota = il periodo della gamba
         public Integer indexMonths;
         public Integer fixingLagDays = 2;
         // curva di proiezione del contratto; vuota = PROJECTION di ac_dc_bcy_link

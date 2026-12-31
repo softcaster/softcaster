@@ -54,6 +54,7 @@ public record LoanDto(
                 flt == null ? null : flt.getFloatingTerms().getCap(),
                 flt == null || flt.getFloatingTerms().getProjectionIndex() == null ? null
                         : flt.getFloatingTerms().getProjectionIndex().getCode(),
-                flt == null ? null : flt.getFloatingTerms().getIndexMonths());
+                flt == null || flt.getFloatingTerms().getProjectionIndex() == null ? null
+                        : flt.getFloatingTerms().indexMonths());
     }
 }

@@ -127,14 +127,6 @@ public class FltSecurityMasterData extends SecurityMasterData {
         terms().setFixingLagDays(fixingLagDays);
     }
 
-    public Integer getIndexMonths() {
-        return terms().getIndexMonths();
-    }
-
-    public void setIndexMonths(Integer indexMonths) {
-        terms().setIndexMonths(indexMonths);
-    }
-
     public Integer getProjectionCurveId() {
         return terms().getProjectionCurveId();
     }

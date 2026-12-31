@@ -11,8 +11,14 @@ public interface FltSecurityMasterDataRepository extends BaseMasterDataRepositor
 
     /**
      * Lista per le finestre di anagrafica: emittente, indice di riferimento e
-     * flussi, letti fuori dalla transazione.
+     * flussi, letti fuori dalla transazione. L'indice sta in un embeddable: il
+     * sottografo dell'entity graph non lo carica, serve la JOIN FETCH.
      */
+    @Query("""
+        SELECT md
+        FROM FltSecurityMasterData md
+        LEFT JOIN FETCH md.floatingTerms.projectionIndex
+        """)
     @EntityGraph(value = "FltSecurityMasterData.fullGraphWithCashFlow", type = EntityGraph.EntityGraphType.LOAD)
     @Override
     List<FltSecurityMasterData> findAll(Sort sort);
@@ -20,6 +26,7 @@ public interface FltSecurityMasterDataRepository extends BaseMasterDataRepositor
     @Query("""
         SELECT md
         FROM FltSecurityMasterData md
+        LEFT JOIN FETCH md.floatingTerms.projectionIndex
         WHERE md.idMasterData = :id
         """)
     @EntityGraph("FltSecurityMasterData.indexGraph")

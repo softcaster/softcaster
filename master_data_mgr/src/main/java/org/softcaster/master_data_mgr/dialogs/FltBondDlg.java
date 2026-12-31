@@ -5,6 +5,7 @@
 package org.softcaster.master_data_mgr.dialogs;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.DefaultComboBoxModel;
 import org.softcaster.commons.utils.Converter;
@@ -28,7 +29,6 @@ import org.softcaster.master_data_mgr.models.beans.FltSecurityBean;
 public final class FltBondDlg extends BondDlg {
 
     private LocalDate systemDate = null;
-    private FltSecurityBean fltSecurityBean = null;
 
     public FltBondDlg(java.awt.Frame parent, boolean modal, FltSecurityBean bean, MasterDataFacade masterDataFacade) {
         super(parent, modal, bean, masterDataFacade);
@@ -39,16 +39,20 @@ public final class FltBondDlg extends BondDlg {
     protected void postInit() {
         super.postInit();
         setUpFltCombos();
-        if (bean != null) {
-            if (bean instanceof FltSecurityBean fltBean) {
-                fltSecurityBean = fltBean;
-                cfRefIndex.setSelectedItem(fltSecurityBean.getSecurityMasterData().getProjectionIndex());
-                txtSpread.setText(Converter.fromDouble(fltSecurityBean.getSecurityMasterData().getSpread()));
-                cbProjectiooMethod.setSelectedItem(fltSecurityBean.getSecurityMasterData().getCouponPm());
-                cfFixingDayType.setSelectedItem(fltSecurityBean.getSecurityMasterData().getFixingDayType());
-                spinnerDaysB.setValue(fltSecurityBean.getSecurityMasterData().getFixingLagDays());
+        // 2 giorni lavorativi: la regola dell'Euribor, modificabile
+        spinnerDaysB.setModel(new javax.swing.SpinnerNumberModel(2, 0, null, 1));
+        if (bean instanceof FltSecurityBean fltBean) {
+            FltSecurityMasterData smd = fltBean.getSecurityMasterData();
+            cfRefIndex.setSelectedItem(smd.getProjectionIndex());
+            txtSpread.setText(Converter.fromDouble(smd.getSpread()));
+            cbProjectiooMethod.setSelectedItem(smd.getCouponPm());
+            cfFixingDayType.setSelectedItem(smd.getFixingDayType());
+            if (smd.getFixingLagDays() != null) {
+                spinnerDaysB.setValue(smd.getFixingLagDays());
             }
         }
+        fieldsToValidate = new ArrayList<>(fieldsToValidate);
+        fieldsToValidate.add(txtSpread);
         cbToi.setSelectedItem(TypeOfInterest.FLOATING);
         cbToi.setEnabled(false);
         systemDate = masterDataFacade.getSystemBusinessCalendarDAO().findBySbcId(1).getOfficialDate();
@@ -70,6 +74,16 @@ public final class FltBondDlg extends BondDlg {
         // 2. Crea il modello partendo dalla lista
         DefaultComboBoxModel<RefRateIndex> model = new DefaultComboBoxModel<>(indexes.toArray(RefRateIndex[]::new));
         cfRefIndex.setModel(model);
+        // il codice da solo (EURIBOR) non distingue le scadenze
+        cfRefIndex.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index,
+                    boolean isSelected, boolean cellHasFocus) {
+                Object text = value instanceof RefRateIndex i
+                        ? i.getCode() + (i.getTenor() == null ? "" : " " + i.getTenor().getCode()) : value;
+                return super.getListCellRendererComponent(list, text, index, isSelected, cellHasFocus);
+            }
+        });
     }
 
     private void setUpProjectionCombo() {
@@ -91,16 +105,6 @@ public final class FltBondDlg extends BondDlg {
     @Override
     protected AssetClass getAssetClass() {
         return masterDataFacade.findAssetClass("FRB");
-    }
-
-    private FltSecurityBean getFltSecurityBean() {
-        if (isInsert) {
-            fltSecurityBean = new FltSecurityBean(new FltSecurityMasterData());
-            fillDefaultFields();
-            return fltSecurityBean;
-        } else {
-            return fltSecurityBean;
-        }
     }
 
     @Override
@@ -126,7 +130,12 @@ public final class FltBondDlg extends BondDlg {
 
         try {
 
-            FltSecurityMasterData smd = getFltSecurityBean().getSecurityMasterData();
+            if (isInsert) {
+                bean = new FltSecurityBean(new FltSecurityMasterData());
+                fillDefaultFields();
+            }
+            // sempre dal bean corrente: la generazione dei flussi lo sostituisce
+            FltSecurityMasterData smd = (FltSecurityMasterData) bean.getSecurityMasterData();
             if (!fillSecurityMasterData(smd)) {
                 return false;
             }
@@ -135,6 +144,8 @@ public final class FltBondDlg extends BondDlg {
             smd.setProjectionIndex(index);
             smd.setSpread(Converter.toDouble(txtSpread.getText(), false));
             smd.setCouponPm((CouponProjectionMethod) cbProjectiooMethod.getSelectedItem());
+            smd.setFixingDayType((FixingDayType) cfFixingDayType.getSelectedItem());
+            smd.setFixingLagDays(((Number) spinnerDaysB.getValue()).intValue());
 
             masterDataFacade.getFltSecurityMasterDataDAO().saveOrUpdate(smd);
             return true;
