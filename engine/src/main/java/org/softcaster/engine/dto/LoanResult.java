@@ -1,6 +1,8 @@
 package org.softcaster.engine.dto;
 
 import java.time.LocalDate;
+import java.util.List;
+import org.softcaster.engine.cashflow.CashFlow;
 
 /**
  * Risultato di LoanPricer, nella valuta del mutuo, dal punto di vista di chi
@@ -22,6 +24,9 @@ import java.time.LocalDate;
  *                             composto annuo su ACT/365 dall'erogazione
  * @param totalInterest        interessi di tutto il piano
  * @param totalFees            spese di tutto il piano (erogazione + rate)
+ * @param futureFlows          rate future valutate: per il variabile quelle non
+ *                             fissate sono proiettate (taeg e totalInterest
+ *                             restano sul piano, al tasso corrente)
  */
 public record LoanResult(
         String instrumentId,
@@ -33,5 +38,10 @@ public record LoanResult(
         double installment,
         double taeg,
         double totalInterest,
-        double totalFees) implements CashFlowResult {
+        double totalFees,
+        List<CashFlow> futureFlows) implements CashFlowResult {
+
+    public LoanResult {
+        futureFlows = List.copyOf(futureFlows);
+    }
 }

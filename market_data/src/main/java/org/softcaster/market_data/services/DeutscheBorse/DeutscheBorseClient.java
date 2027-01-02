@@ -95,6 +95,24 @@ public class DeutscheBorseClient {
                 .GET();
     }
 
+    public String getToken() throws Exception {
+        String url = BASE_URL
+                + "/v1/mdstokenservice/token";
+        HttpRequest request = createRequest(url).build();
+
+        HttpResponse<String> response = httpClient.send(
+                request,
+                HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() != 200) {
+            throw new RuntimeException(
+                    "Errore API Deutsche Börse: HTTP "
+                    + response.statusCode());
+        }
+
+        return response.body();
+    }
+    
     private JsonNode getPriceInformation(String isin, String mic)
             throws Exception {
 

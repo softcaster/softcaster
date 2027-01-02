@@ -1,12 +1,13 @@
 import { isoDate, parseDate } from '../api/client';
 import type { IrsDealRequest, IrsDto, IrsLegDto, IrsLegInput, IrsPricingResponse } from '../api/types';
-import { fmt, fmtDate, fromPercent, tone } from '../components/format';
+import { fmt, fmtDate, tone } from '../components/format';
 import type { Registration } from '../components/RegistrationPanel';
 import type { KpiItem } from '../components/ui';
 
 /** Gamba nel form: tassi in punti percentuali, spread in punti base. */
 export interface IrsLegForm {
     rateType: string;
+    /** variabile: indice + spread del periodo in corso, null = calcolato dal server sul fixing */
     ratePct: number | null;
     frequency: string;
     daycount: string;
@@ -17,12 +18,16 @@ export interface IrsLegForm {
     indexMonths: number | null;
     fixingLagDays: number | null;
     projectionCurve: string;
-    currentFixingPct: number | null;
 }
 
 export interface IrsFormState {
     currency: string;
     notional: number | null;
+    /** piano del nozionale, come nei mutui (IOL = costante) */
+    amortization: string;
+    /** gamba da cui dipende il piano; vuota finche' non si sceglie */
+    amortizationLeg: string;
+    preAmortizationPeriods: number | null;
     startDate: Date | null;
     maturityDate: Date | null;
     tenorYears: number | null;
@@ -39,6 +44,9 @@ export interface IrsFormState {
 export const newIrsForm = (): IrsFormState => ({
     currency: 'EUR',
     notional: 10000000,
+    amortization: 'IOL',
+    amortizationLeg: '',
+    preAmortizationPeriods: 0,
     startDate: null,
     maturityDate: null,
     tenorYears: 5,
@@ -47,11 +55,11 @@ export const newIrsForm = (): IrsFormState => ({
     description: '',
     leg1: {
         rateType: 'FIXED', ratePct: 3, frequency: 'ANNUAL', daycount: 'EUR_30_360', rollConvention: 'FORWARD-MODIFIED',
-        spreadBp: 0, indexCode: '', indexMonths: null, fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
+        spreadBp: 0, indexCode: '', indexMonths: null, fixingLagDays: 2, projectionCurve: '',
     },
     leg2: {
         rateType: 'FLOATING', ratePct: null, frequency: 'SEMI-ANNUAL', daycount: 'ACT_360', rollConvention: 'FORWARD-MODIFIED',
-        spreadBp: 0, indexCode: 'EURIBOR', indexMonths: 6, fixingLagDays: 2, projectionCurve: '', currentFixingPct: null,
+        spreadBp: 0, indexCode: 'EURIBOR', indexMonths: 6, fixingLagDays: 2, projectionCurve: '',
     },
     valuationDate: null,
     discountCurve: '',
@@ -69,7 +77,6 @@ const legFromDto = (dto: IrsLegDto): IrsLegForm => ({
     indexMonths: dto.indexMonths,
     fixingLagDays: dto.fixingLagDays ?? 2,
     projectionCurve: dto.projectionCurve ?? '',
-    currentFixingPct: null,
 });
 
 /** Form di uno swap registrato: l'upfront e' il prezzo della transazione. */
@@ -77,6 +84,9 @@ export const irsFormFromDto = (dto: IrsDto, upfront: number, current: IrsFormSta
     ...current,
     currency: dto.currency,
     notional: dto.notional,
+    amortization: dto.amortization,
+    amortizationLeg: dto.amortizationLeg ?? '',
+    preAmortizationPeriods: dto.preAmortizationPeriods,
     startDate: parseDate(dto.startDate),
     maturityDate: parseDate(dto.maturityDate),
     tenorYears: null,
@@ -98,13 +108,46 @@ const legRequest = (l: IrsLegForm): IrsLegInput => ({
         indexMonths: l.indexMonths,
         fixingLagDays: l.fixingLagDays,
         projectionCurve: l.projectionCurve || undefined,
-        currentIndexFixing: fromPercent(l.currentFixingPct),
-    } : { rate: l.ratePct }),
+    } : {}),
+    rate: l.ratePct,
+});
+
+const legFromRequest = (l: IrsLegInput): IrsLegForm => ({
+    rateType: l.rateType,
+    ratePct: l.rate ?? null,
+    frequency: l.frequency,
+    daycount: l.daycount,
+    rollConvention: l.rollConvention,
+    spreadBp: Math.round((l.spread ?? 0) * 1e8) / 1e4,
+    indexCode: l.indexCode ?? '',
+    indexMonths: l.indexMonths ?? null,
+    fixingLagDays: l.fixingLagDays ?? 2,
+    projectionCurve: l.projectionCurve ?? '',
+});
+
+/** Form di uno swap nuovo dai termini proposti per una copertura. */
+export const irsFormFromRequest = (r: IrsDealRequest): IrsFormState => ({
+    ...newIrsForm(),
+    currency: r.currency,
+    notional: r.notional,
+    amortization: r.amortization ?? 'IOL',
+    amortizationLeg: r.amortizationLeg ?? '',
+    preAmortizationPeriods: r.preAmortizationPeriods ?? 0,
+    startDate: parseDate(r.startDate ?? null),
+    maturityDate: parseDate(r.maturityDate ?? null),
+    tenorYears: null,
+    leg1: legFromRequest(r.leg1),
+    leg2: legFromRequest(r.leg2),
 });
 
 export const irsRequest = (f: IrsFormState, reg?: Registration): IrsDealRequest => ({
     currency: f.currency,
     notional: f.notional,
+    amortization: f.amortization,
+    ...(f.amortization === 'IOL' ? {} : {
+        amortizationLeg: f.amortizationLeg || undefined,
+        preAmortizationPeriods: f.preAmortizationPeriods ?? 0,
+    }),
     startDate: isoDate(f.startDate),
     maturityDate: isoDate(f.maturityDate),
     tenorMonths: f.tenorYears === null ? null : f.tenorYears * 12,

@@ -18,8 +18,10 @@ import java.util.Objects;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.softcaster.core.data.converters.DaycountConverter;
 import org.softcaster.core.data.converters.FrequencyConverter;
+import org.softcaster.core.data.converters.LegTypeConverter;
 import org.softcaster.core.data.converters.RollConventionConverter;
 import org.softcaster.core.data.converters.TypeOfInterestConverter;
+import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
 import org.softcaster.engine.enums.LegType;
@@ -38,6 +40,11 @@ import org.softcaster.engine.enums.TypeOfInterest;
  * Il tasso di una gamba e' in punti percentuali; per una gamba variabile e' il
  * tasso dell'ultimo periodo fissato (indice + spread). In master_data:
  * issue_date = decorrenza, maturity_date = scadenza.
+ *
+ * Nozionale: notional e' quello iniziale. Con un piano di ammortamento
+ * (amortizationSchedule francese o italiano, come nei mutui) scende a ogni
+ * periodo di amortizationLeg, e ogni flusso ha il suo; il nozionale non si
+ * scambia mai.
  */
 @Entity
 @Table(name = "irs_master_data")
@@ -63,6 +70,15 @@ public class IrsMasterData extends CashFlowMasterData {
     @JdbcTypeCode(Types.NUMERIC)
     @Column(name = "notional", nullable = false)
     private Double notional;
+
+    // gamba su cui si calcola il piano del nozionale; null = nozionale costante
+    @Convert(converter = LegTypeConverter.class)
+    @Column(name = "amortization_leg")
+    private LegType amortizationLeg;
+
+    // periodi iniziali a nozionale costante, prima dell'ammortamento
+    @Column(name = "pre_amortization_periods", nullable = false)
+    private Integer preAmortizationPeriods = 0;
 
     @Embedded
     private FloatingRateTerms floatingTerms = new FloatingRateTerms();
@@ -139,6 +155,26 @@ public class IrsMasterData extends CashFlowMasterData {
     }
 
     /**
+     * Nozionale su cui matura l'interesse di un flusso.
+     */
+    public double notional(CashFlowItem item) {
+        return item.getNotional() != null ? item.getNotional() : notional;
+    }
+
+    public boolean isAmortizing() {
+        return amortizationLeg != null;
+    }
+
+    /**
+     * Gamba variabile il cui piano francese si ricalcola a ogni fixing, come in
+     * un mutuo; null = piano noto dall'inizio.
+     */
+    public LegType replannedLeg() {
+        return isAmortizing() && getAmortizationSchedule() == AmortizationSchedule.SAS && isFloating(amortizationLeg)
+                ? amortizationLeg : null;
+    }
+
+    /**
      * Flussi di una gamba, in ordine di scadenza.
      */
     public List<CashFlowItem> cashFlows(LegType leg) {
@@ -183,6 +219,22 @@ public class IrsMasterData extends CashFlowMasterData {
 
     public void setNotional(Double notional) {
         this.notional = notional;
+    }
+
+    public LegType getAmortizationLeg() {
+        return amortizationLeg;
+    }
+
+    public void setAmortizationLeg(LegType amortizationLeg) {
+        this.amortizationLeg = amortizationLeg;
+    }
+
+    public Integer getPreAmortizationPeriods() {
+        return preAmortizationPeriods;
+    }
+
+    public void setPreAmortizationPeriods(Integer preAmortizationPeriods) {
+        this.preAmortizationPeriods = preAmortizationPeriods;
     }
 
     public FloatingRateTerms getFloatingTerms() {

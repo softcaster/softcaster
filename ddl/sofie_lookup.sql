@@ -163,6 +163,7 @@ INSERT INTO public.coupon_pm (coupon_pm_id, code, description) VALUES (1, 'LAST_
 INSERT INTO public.coupon_pm (coupon_pm_id, code, description) VALUES (2, 'FORWARD_CURVE', 'Forward Curve');
 INSERT INTO public.coupon_pm (coupon_pm_id, code, description) VALUES (3, 'HIST_SERIE', 'Historical Serie');
 INSERT INTO public.coupon_pm (coupon_pm_id, code, description) VALUES (4, 'NONE', 'None');
+INSERT INTO public.coupon_pm (coupon_pm_id, code, description) VALUES (5, 'CURRENT_INDEX', 'Current Index');
 
 
 --
@@ -385,6 +386,7 @@ INSERT INTO public.node_type (node_type_id, code, description) VALUES (2, 'SWAP'
 INSERT INTO public.node_type (node_type_id, code, description) VALUES (4, 'PAR_YIELD', 'Par Yield');
 INSERT INTO public.node_type (node_type_id, code, description) VALUES (3, 'ZERO_RATES', 'Zero Rates');
 INSERT INTO public.node_type (node_type_id, code, description) VALUES (5, 'OIS', 'Ois');
+INSERT INTO public.node_type (node_type_id, code, description) VALUES (6, 'FUTURE', 'Future');
 
 
 --

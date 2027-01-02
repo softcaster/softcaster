@@ -79,4 +79,6 @@ public interface PositionDetailRepository extends JpaRepository<PositionDetail, 
     );
 
     public List<PositionDetail> findByPositionMdOrderByIdPositionDetail(Integer positionMd);
+
+    public List<PositionDetail> findByMasterData(Integer masterData);
 }

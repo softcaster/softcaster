@@ -30,6 +30,7 @@ import org.softcaster.core.data.SystemBusinessCalendarDAO;
 import org.softcaster.core.dto.EodTaskResult;
 import org.softcaster.easy_pricer_mds_core.Calendar;
 import org.softcaster.easy_pricer_mds_core.PnlCalc;
+import org.softcaster.easy_pricer_mds_core.calc.IrsCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.RateFixing;
 import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.CashFlowStatus;
@@ -61,7 +62,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   tasso periodico = tasso / (12 / mesi del periodo), come
  *   FrenchAmortizationStrategy. Cambiano quote capitale e interessi;
  *   swap: ogni gamba variabile per conto suo, con il proprio indice: nozionale x
- *   tasso x frazione d'anno (daycount della gamba).
+ *   tasso x frazione d'anno (daycount della gamba), con il nozionale del
+ *   periodo. Un piano francese legato alla gamba si ricalcola come nei mutui
+ *   (IrsCalculator.applyRate).
  */
 @Service
 public class RateFixingService {
@@ -147,7 +150,7 @@ public class RateFixingService {
             for (LegType leg : LegType.values()) {
                 if (irs.isFloating(leg)) {
                     fixed += fixFlows(irs, irs.floatingTerms(leg), irs.cashFlows(leg), date,
-                            (items, k, rate) -> applyToSwap(irs, leg, items, k, rate));
+                            (items, k, rate) -> IrsCalculator.applyRate(irs, items.get(k), rate));
                 }
             }
             return fixed;
@@ -209,21 +212,6 @@ public class RateFixingService {
             }
             item.setInterest(100. * rate * bond.getAccrualDaycount().calculate(item.getStartDate().toLocalDate(),
                     item.getEnddate().toLocalDate(), bond.getFrequency()));
-        }
-    }
-
-    private static void applyToSwap(IrsMasterData irs, LegType leg, List<CashFlowItem> items, int k, double rate) {
-        for (int j = k; j < items.size(); j++) {
-            CashFlowItem item = items.get(j);
-            if (isOpen(item, j, k)) {
-                item.setInterest(irs.getNotional() * rate * irs.daycount(leg).calculate(item.getStartDate().toLocalDate(),
-                        item.getEnddate().toLocalDate(), irs.frequency(leg)));
-            }
-        }
-        if (leg == LegType.LEG_1) {
-            irs.setInterestRate(rate * 100.);
-        } else {
-            irs.setInterestRateLeg2(rate * 100.);
         }
     }
 

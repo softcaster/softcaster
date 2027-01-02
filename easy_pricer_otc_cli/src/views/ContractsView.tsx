@@ -66,6 +66,7 @@ const ContractsView = () => {
                         { label: 'Next payment', value: `${fmtDate(r.nextPaymentDate)} · ${fmt(r.nextPaymentAmount)}` },
                         { label: 'DV01', value: fmt(r.dv01) },
                         { label: 'Discounting', value: r.discountSource },
+                        ...(r.projectionCurve ? [{ label: 'Projection', value: r.projectionCurve }] : []),
                     ],
                 });
             } else if (selection.kind === 'option') {

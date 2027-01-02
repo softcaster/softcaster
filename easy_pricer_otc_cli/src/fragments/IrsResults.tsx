@@ -11,6 +11,7 @@ const LegFlows = ({ title, leg }: { title: string; leg: IrsLegPricing }) => (
         <Column header="Start" body={(r: IrsFlow) => fmtDate(r.startDate)} />
         <Column header="End" body={(r: IrsFlow) => fmtDate(r.endDate)} />
         <Column header="Payment" body={(r: IrsFlow) => fmtDate(r.paymentDate)} />
+        <Column header="Notional" body={(r: IrsFlow) => fmt(r.notional)} className="text-right" />
         <Column header="Rate" body={(r: IrsFlow) => pct(r.rate)} className="text-right" />
         <Column header="Interest" body={(r: IrsFlow) => fmt(r.interest)} className="text-right" />
         <Column header="Discount factor" body={(r: IrsFlow) => fmt(r.discountFactor, 6)} className="text-right" />
@@ -36,6 +37,7 @@ export const IrsCashFlows = ({ items, rows = 12 }: { items: IrsCashFlow[]; rows?
         <Column header="Start" body={(r: IrsCashFlow) => fmtDate(r.startDate)} />
         <Column header="End" body={(r: IrsCashFlow) => fmtDate(r.endDate)} />
         <Column header="Payment" body={(r: IrsCashFlow) => fmtDate(r.paymentDate)} />
+        <Column header="Notional" body={(r: IrsCashFlow) => fmt(r.notional)} className="text-right" />
         <Column header="Interest" body={(r: IrsCashFlow) => fmt(r.interest)} className="text-right" />
         <Column field="status" header="Status" />
     </DataTable>

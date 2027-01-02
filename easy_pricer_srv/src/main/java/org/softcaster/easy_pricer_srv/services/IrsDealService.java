@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,9 @@ import org.softcaster.easy_pricer_mds_core.MarketDataService;
 import org.softcaster.easy_pricer_mds_core.calc.IrsCalculator;
 import org.softcaster.easy_pricer_mds_core.calc.RateFixing;
 import org.softcaster.easy_pricer_mds_core.dto.IrsPricingResponse;
+import org.softcaster.easy_pricer_srv.dto.CurrentRateDto;
 import org.softcaster.easy_pricer_srv.dto.IrsCashFlowDto;
+import org.softcaster.easy_pricer_srv.dto.IrsCurrentRatesDto;
 import org.softcaster.easy_pricer_srv.dto.IrsDealRequest;
 import org.softcaster.easy_pricer_srv.dto.IrsDealResponse;
 import org.softcaster.easy_pricer_srv.dto.IrsDto;
@@ -92,6 +95,8 @@ public class IrsDealService {
     private SystemBusinessCalendarDAO sbcDAO;
     @Autowired
     private IrsCalculator irsCalculator;
+    @Autowired
+    private CurrentRateService currentRateService;
     @Autowired
     private FinancialTxnService financialTxnService;
     @Autowired
@@ -184,12 +189,41 @@ public class IrsDealService {
                 pricing.leg2 == null ? null : pricing.leg2.projectionCurve));
     }
 
+    /**
+     * Tasso corrente delle gambe variabili che si userebbe senza indicarlo.
+     */
+    public IrsCurrentRatesDto currentRates(IrsDealRequest r) {
+        return transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            // il tasso di una gamba fissa qui non serve
+            for (IrsDealRequest.Leg leg : Arrays.asList(r.leg1, r.leg2)) {
+                if (leg != null && leg.rate == null) {
+                    leg.rate = 0.;
+                }
+            }
+            IrsMasterData irs = new IrsMasterData();
+            fill(irs, r);
+            return new IrsCurrentRatesDto(currentRate(irs, LegType.LEG_1), currentRate(irs, LegType.LEG_2));
+        });
+    }
+
+    private CurrentRateDto currentRate(IrsMasterData irs, LegType leg) {
+        if (!irs.isFloating(leg)) {
+            return null;
+        }
+        Calendar calendar = calendar(irs);
+        return currentRateService.currentRate(irsCalculator.periods(irs, leg, calendar), irs.floatingTerms(leg), calendar);
+    }
+
+    /**
+     * Flussi salvati di uno swap registrato, gamba 1 poi gamba 2.
+     */
     public List<IrsCashFlowDto> cashFlows(String code) {
         return transactionTemplate.execute(status -> {
             IrsMasterData irs = irsDAO.getByCode(code);
             return Arrays.stream(LegType.values())
                     .flatMap(leg -> irs.cashFlows(leg).stream())
-                    .map(IrsCashFlowDto::of).toList();
+                    .map(item -> IrsCashFlowDto.of(irs, item)).toList();
         });
     }
 
@@ -267,10 +301,22 @@ public class IrsDealService {
             throw new IllegalArgumentException("At least one leg must be floating");
         }
 
+        AmortizationSchedule amortization = AmortizationSchedule.fromCode(
+                r.amortization == null || r.amortization.isBlank() ? AmortizationSchedule.IOL.getCode() : r.amortization);
+        if (amortization == AmortizationSchedule.NONE) {
+            amortization = AmortizationSchedule.IOL;
+        }
+        boolean amortizing = amortization != AmortizationSchedule.IOL;
+        irs.setAmortizationSchedule(amortization);
+        irs.setAmortizationLeg(amortizing ? LegType.fromCode(require(r.amortizationLeg, "amortizationLeg")) : null);
+        irs.setPreAmortizationPeriods(amortizing && r.preAmortizationPeriods != null ? r.preAmortizationPeriods : 0);
+        if (irs.getPreAmortizationPeriods() < 0) {
+            throw new IllegalArgumentException("The pre-amortization periods cannot be negative");
+        }
+
         // campi obbligatori del livello cash flow senza significato per uno swap
         irs.setForm(Form.REGISTERED);
         irs.setAccrualScheduleType(AccrualScheduleType.NONE);
-        irs.setAmortizationSchedule(AmortizationSchedule.IOL);
         irs.setCompounding(Compounding.SIMPLE);
         irs.setIssuePrice(100.);
         irs.setRedempionPrice(100.);
@@ -287,10 +333,11 @@ public class IrsDealService {
     }
 
     /**
-     * Tasso della gamba: per il variabile lo mette addCashFlows dai fixing.
+     * Tasso della gamba: per il variabile quello corrente, se indicato;
+     * altrimenti lo mette addCashFlows dal fixing.
      */
     private static double rate(IrsDealRequest.Leg leg, String name) {
-        return "FIXED".equals(leg.rateType) ? require(leg.rate, name + ".rate") : 0.;
+        return "FIXED".equals(leg.rateType) ? require(leg.rate, name + ".rate") : leg.rate == null ? 0. : leg.rate;
     }
 
     private FloatingRateTerms floatingTerms(IrsDealRequest.Leg leg, String name, IrsMasterData irs, LegType legType) {
@@ -325,7 +372,12 @@ public class IrsDealService {
     }
 
     private static String description(IrsMasterData irs) {
-        return "IRS " + legDescription(irs, LegType.LEG_1) + " / " + legDescription(irs, LegType.LEG_2) + " "
+        String plan = switch (irs.getAmortizationSchedule()) {
+            case SAS -> "French ";
+            case SLP -> "Italian ";
+            case IOL, NONE -> "";
+        };
+        return "IRS " + plan + legDescription(irs, LegType.LEG_1) + " / " + legDescription(irs, LegType.LEG_2) + " "
                 + String.format("%,.0f", irs.getNotional()) + " " + irs.getCurrency().getIsoCode()
                 + " " + irs.getIssueDate() + "/" + irs.getMaturityDate();
     }
@@ -366,7 +418,7 @@ public class IrsDealService {
             LegType leg = item.getLegType();
             if (irs.isFloating(leg) && item.getCashFlowStatus() != CashFlowStatus.ESTIMATED) {
                 fixings.put(FixingKey.of(irs, item),
-                        item.getInterest() / (irs.getNotional() * yearFraction(irs, item)) - irs.floatingTerms(leg).getSpread());
+                        item.getInterest() / (irs.notional(item) * yearFraction(irs, item)) - irs.floatingTerms(leg).getSpread());
             }
         }
         return fixings;
@@ -377,8 +429,8 @@ public class IrsDealService {
      * all'ultima chiusura (quelli della chiusura in corso li marca lo step
      * COUPON), RECORDED i variabili con il fixing, ESTIMATED gli altri.
      *
-     * Fixing di un periodo, nell'ordine: currentIndexFixing (solo l'ultimo
-     * periodo gia' fissabile), market_quote, quello gia' applicato prima della
+     * Fixing di un periodo, nell'ordine: tasso corrente della richiesta (solo
+     * l'ultimo periodo gia' fissabile), market_quote, quello gia' applicato prima della
      * modifica. Se manca e il periodo e' gia' iniziato lo swap si rifiuta; se
      * deve ancora iniziare resta stimato e lo fissa la chiusura.
      */
@@ -386,12 +438,19 @@ public class IrsDealService {
         LocalDate official = marketDataService.getOfficialDate();
         LocalDate lastOfficial = sbcDAO.findBySbcId(1).getLastOfficialDate();
         Calendar calendar = calendar(irs);
+        for (LegType leg : LegType.values()) {
+            if (irs.isFloating(leg) && leg(r, leg).rate == null) {
+                estimateRate(irs, leg, appliedRate(irs, leg, applied));
+            }
+        }
         irs.getCashFlows().addAll(irsCalculator.generateCashFlows(irs, calendar));
 
         for (LegType leg : LegType.values()) {
             List<CashFlowItem> items = irs.cashFlows(leg);
             if (irs.isFloating(leg)) {
-                Double current = (leg == LegType.LEG_1 ? r.leg1 : r.leg2).currentIndexFixing;
+                // dalla richiesta arriva il tasso del periodo: l'indice e' quello meno lo spread
+                Double current = leg(r, leg).rate == null ? null
+                        : leg(r, leg).rate / 100. - irs.floatingTerms(leg).getSpread();
                 applyFixings(irs, leg, items, current, applied, official, calendar);
             }
             for (CashFlowItem item : items) {
@@ -402,17 +461,52 @@ public class IrsDealService {
         }
     }
 
+    /**
+     * Tasso di partenza delle stime: il fixing del periodo in corso o l'ultimo
+     * pubblicato. Senza fixing le stime restano a zero (la valutazione usa la
+     * curva), tranne quando il nozionale dipende da quel tasso.
+     *
+     * @param known tasso gia' applicato allo swap registrato, null se nessuno
+     */
+    private void estimateRate(IrsMasterData irs, LegType leg, Double known) {
+        double rate;
+        try {
+            rate = currentRate(irs, leg).annualRate();
+        } catch (IllegalArgumentException ex) {
+            if (known == null) {
+                if (irs.replannedLeg() == leg) {
+                    throw ex;
+                }
+                return;
+            }
+            rate = known;
+        }
+        if (leg == LegType.LEG_1) {
+            irs.setInterestRate(rate);
+        } else {
+            irs.setInterestRateLeg2(rate);
+        }
+    }
+
+    /**
+     * Ultimo tasso gia' applicato a una gamba, punti percentuali.
+     */
+    private static Double appliedRate(IrsMasterData irs, LegType leg, Map<FixingKey, Double> applied) {
+        return applied.entrySet().stream().filter(e -> e.getKey().leg() == leg)
+                .max(Comparator.comparing(e -> e.getKey().start()))
+                .map(e -> RateFixing.couponRate(e.getValue(), irs.floatingTerms(leg)) * 100.).orElse(null);
+    }
+
+    private static IrsDealRequest.Leg leg(IrsDealRequest r, LegType leg) {
+        return leg == LegType.LEG_1 ? r.leg1 : r.leg2;
+    }
+
     private void applyFixings(IrsMasterData irs, LegType leg, List<CashFlowItem> items, Double current,
             Map<FixingKey, Double> applied, LocalDate official, Calendar calendar) {
         FloatingRateTerms terms = irs.floatingTerms(leg);
         List<CashFlowItem> fixable = items.stream()
                 .filter(i -> !RateFixing.fixingDate(i.getStartDate().toLocalDate(), terms, calendar).isAfter(official))
                 .toList();
-        if (current != null && fixable.isEmpty()) {
-            throw new IllegalArgumentException(leg.getDescription() + ": current index fixing given, but no period is fixed yet on "
-                    + official);
-        }
-        Double lastRate = null;
         for (int k = 0; k < fixable.size(); k++) {
             CashFlowItem item = fixable.get(k);
             LocalDate start = item.getStartDate().toLocalDate();
@@ -427,27 +521,13 @@ public class IrsDealService {
             if (index == null) {
                 if (start.isBefore(official)) {
                     throw new IllegalArgumentException(leg.getDescription() + ": missing index fixing of " + fixingDate
-                            + " for the period from " + start + (k == fixable.size() - 1 ? ", give the current index fixing" : ""));
+                            + " for the period from " + start + (k == fixable.size() - 1 ? ", type the current rate" : ""));
                 }
                 continue;
             }
-            lastRate = RateFixing.couponRate(index, terms);
-            item.setInterest(irs.getNotional() * lastRate * yearFraction(irs, item));
+            // come RateFixingService: anche tasso della gamba, stime e nozionali successivi
+            IrsCalculator.applyRate(irs, item, RateFixing.couponRate(index, terms));
             item.setCashFlowStatus(CashFlowStatus.RECORDED);
-        }
-        if (lastRate == null) {
-            return;
-        }
-        // come RateFixingService: tasso della gamba e stime all'ultimo fissato
-        if (leg == LegType.LEG_1) {
-            irs.setInterestRate(lastRate * 100.);
-        } else {
-            irs.setInterestRateLeg2(lastRate * 100.);
-        }
-        for (CashFlowItem item : items) {
-            if (item.getCashFlowStatus() == CashFlowStatus.ESTIMATED) {
-                item.setInterest(irs.getNotional() * lastRate * yearFraction(irs, item));
-            }
         }
     }
 

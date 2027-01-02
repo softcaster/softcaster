@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import org.hibernate.Hibernate;
 import org.softcaster.core.data.AssetClassDAO;
+import org.softcaster.core.data.CashFlowItem;
 import org.softcaster.core.data.Currency;
 import org.softcaster.core.data.CurrencyDAO;
 import org.softcaster.core.data.FinancialTxn;
@@ -25,6 +26,7 @@ import org.softcaster.easy_pricer_mds_core.calc.RateFixing;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.easy_pricer_mds_core.dto.LoanPricingResponse;
 import org.softcaster.easy_pricer_srv.dto.LoanCashFlowDto;
+import org.softcaster.easy_pricer_srv.dto.CurrentRateDto;
 import org.softcaster.easy_pricer_srv.dto.LoanDealRequest;
 import org.softcaster.easy_pricer_srv.dto.LoanDto;
 import org.softcaster.engine.cashflow.CashFlow;
@@ -75,6 +77,8 @@ public class LoanDealService {
     @Autowired
     private RefRateIndexDAO refRateIndexDAO;
     @Autowired
+    private CurrentRateService currentRateService;
+    @Autowired
     private LoanCalculator loanCalculator;
     @Autowired
     private org.softcaster.core.data.SystemBusinessCalendarDAO sbcDAO;
@@ -91,8 +95,22 @@ public class LoanDealService {
         return transactionTemplate.execute(status -> {
             status.setRollbackOnly();
             LoanMasterData lmd = build(r);
-            List<CashFlow> flows = loanCalculator.generateSchedule(lmd, calendar(lmd));
+            List<CashFlow> flows = addPlan(lmd, r.annualRate == null);
             return loanCalculator.loanValuation(lmd, flows, valuationDate(r), r.discountCurve, r.discountRate, r.creditSpread);
+        });
+    }
+
+    /**
+     * Tasso corrente che si userebbe per questi termini senza annualRate.
+     */
+    public CurrentRateDto currentRate(LoanDealRequest r) {
+        return transactionTemplate.execute(status -> {
+            status.setRollbackOnly();
+            r.annualRate = 0.; // qui non serve: si calcola sotto
+            if (build(r) instanceof FltLoanMasterData flt) {
+                return currentRate(flt);
+            }
+            throw new IllegalArgumentException("The current rate is only for floating rate loans");
         });
     }
 
@@ -107,9 +125,7 @@ public class LoanDealService {
             require(r.positionMdId, "positionMdId");
 
             LoanMasterData lmd = build(r);
-            List<CashFlow> flows = loanCalculator.generateSchedule(lmd, calendar(lmd));
-            lmd.getCashFlows().addAll(LoanCalculator.toItems(flows));
-            markPeriods(lmd);
+            List<CashFlow> flows = addPlan(lmd, r.annualRate == null);
             lmd = loanDAO.create(lmd);
 
             LocalDate tradeDate = tradeDate(r, lmd);
@@ -158,8 +174,7 @@ public class LoanDealService {
             lmd.getCashFlows().clear();
             entityManager.flush();
             fill(lmd, r);
-            lmd.getCashFlows().addAll(LoanCalculator.toItems(loanCalculator.generateSchedule(lmd, calendar(lmd))));
-            markPeriods(lmd);
+            addPlan(lmd, r.annualRate == null);
             entityManager.flush();
 
             LocalDate tradeDate = tradeDate(r, lmd);
@@ -224,7 +239,8 @@ public class LoanDealService {
         lmd.setCurrency(currency);
 
         lmd.setPrincipalAmount(require(r.principalAmount, "principalAmount"));
-        lmd.setInterestRate(require(r.annualRate, "annualRate"));
+        // variabile senza tasso: dal fixing, quando ci sono tutti i termini
+        lmd.setInterestRate(floating && r.annualRate == null ? 0. : require(r.annualRate, "annualRate"));
         LocalDate disbursement = require(r.disbursementDate, "disbursementDate");
         LocalDate maturity = require(r.maturityDate, "maturityDate");
         if (!maturity.isAfter(disbursement)) {
@@ -286,6 +302,9 @@ public class LoanDealService {
                 throw new NoSuchElementException("Index not found: " + indexCode + " " + tenor.getCode());
             }
             terms.setProjectionIndex(index);
+            if (r.annualRate == null) {
+                lmd.setInterestRate(currentRate(flt).annualRate());
+            }
         }
 
         lmd.setDescription(r.description != null && !r.description.isBlank() ? r.description : description(lmd, amortization));
@@ -303,6 +322,27 @@ public class LoanDealService {
                 + " " + lmd.getInterestRate() + "% " + lmd.getIssueDate() + "/" + lmd.getMaturityDate();
     }
 
+    private LocalDate currentPeriodStart(FltLoanMasterData lmd) {
+        Calendar calendar = calendar(lmd);
+        return currentRateService.currentPeriodStart(loanCalculator.periods(lmd, calendar), lmd.getFloatingTerms(), calendar);
+    }
+
+    private CurrentRateDto currentRate(FltLoanMasterData lmd) {
+        Calendar calendar = calendar(lmd);
+        return currentRateService.currentRate(loanCalculator.periods(lmd, calendar), lmd.getFloatingTerms(), calendar);
+    }
+    /**
+     * Genera il piano, lo aggiunge all'anagrafica e restituisce le rate con il
+     * loro stato.
+     */
+    private List<CashFlow> addPlan(LoanMasterData lmd, boolean fromFixing) {
+        List<CashFlow> flows = loanCalculator.generateSchedule(lmd, calendar(lmd));
+        List<CashFlowItem> items = LoanCalculator.toItems(flows);
+        markPeriods(lmd, items, fromFixing);
+        lmd.getCashFlows().addAll(items);
+        return LoanCalculator.withStatus(flows, items);
+    }
+
     /**
      * Stato delle rate di un piano nuovo o rigenerato: PAID quelle scadute fino
      * all'ultima chiusura (le rate della chiusura in corso le marca lo step
@@ -310,17 +350,23 @@ public class LoanDealService {
      * spread) vale per i periodi gia' fissati, cioe' con data di fixing fino
      * alla data ufficiale (RECORDED); i successivi restano stimati (ESTIMATED)
      * a quel tasso e li fissa lo step FIXING della chiusura (RateFixingService).
+     *
+     * @param fromFixing tasso calcolato dal fixing: vale solo fino al periodo in
+     *                   corso; il successivo, anche se gia' fissabile, ha il suo
+     *                   fixing e lo prende dalla chiusura
      */
-    private void markPeriods(LoanMasterData lmd) {
+    private void markPeriods(LoanMasterData lmd, List<CashFlowItem> items, boolean fromFixing) {
         LocalDate official = marketDataService.getOfficialDate();
         LocalDate lastOfficial = sbcDAO.findBySbcId(1).getLastOfficialDate();
         Calendar calendar = calendar(lmd);
-        for (org.softcaster.core.data.CashFlowItem item : lmd.getCashFlows()) {
+        LocalDate current = fromFixing && lmd instanceof FltLoanMasterData flt ? currentPeriodStart(flt) : null;
+        for (CashFlowItem item : items) {
             CashFlowStatus status = CashFlowStatus.RECORDED;
             if (!item.getEnddate().toLocalDate().isAfter(lastOfficial)) {
                 status = CashFlowStatus.PAID;
             } else if (lmd instanceof FltLoanMasterData flt
-                    && RateFixing.fixingDate(item.getStartDate().toLocalDate(), flt.getFloatingTerms(), calendar).isAfter(official)) {
+                    && (RateFixing.fixingDate(item.getStartDate().toLocalDate(), flt.getFloatingTerms(), calendar).isAfter(official)
+                    || (current != null && item.getStartDate().toLocalDate().isAfter(current)))) {
                 status = CashFlowStatus.ESTIMATED;
             }
             item.setCashFlowStatus(status);

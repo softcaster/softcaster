@@ -18,6 +18,7 @@ export const CmdOptionPricingView = lazy(() => import('../views/PricingViews').t
 export const IrsView = lazy(() => import('../views/IrsTradeView'));
 export const IrsPricingView = lazy(() => import('../views/PricingViews').then(m => ({ default: m.IrsPricingView })));
 export const ContractsView = lazy(() => import('../views/ContractsView'));
+export const HedgeGroupsView = lazy(() => import('../views/HedgeGroupsView'));
 
 export const navigationNodes: TreeNode[] = [
     {
@@ -86,6 +87,7 @@ export const navigationNodes: TreeNode[] = [
         label: 'Holding Views',
         children: [
             { key: 'contracts-key', label: 'Contracts', data: '/contracts' },
+            { key: 'hedge-groups-key', label: 'Hedge Groups', data: '/hedge-groups' },
         ]
     }
 ];

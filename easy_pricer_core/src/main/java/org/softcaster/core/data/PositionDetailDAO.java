@@ -62,6 +62,14 @@ public class PositionDetailDAO {
         return repository.findByPositionMdOrderByIdPositionDetail(pmd.getIdPosition());
     }
 
+    /**
+     * Posizioni di uno strumento, di tutte le posizioni e controparti.
+     */
+    @Transactional(readOnly = true)
+    public List<PositionDetail> findByMasterData(Integer masterData) {
+        return repository.findByMasterData(masterData);
+    }
+
     @Transactional(readOnly = true)
     public List<PositionDetail> findAll() {
         return repository.findAll();

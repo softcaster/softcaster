@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import org.softcaster.engine.curve.DiscountCurve;
+import org.softcaster.engine.curve.FloatingCouponProjector;
 
 /**
  * Mutuo per LoanPricer: piano completo delle rate (dall'erogazione) e dati
@@ -18,6 +19,10 @@ import org.softcaster.engine.curve.DiscountCurve;
  * @param discountCurve    curva di sconto; null = tasso piatto discountRate
  * @param discountRate     tasso di sconto piatto continuo, se manca la curva
  * @param creditSpread     spread di credito continuo sopra la curva o il tasso
+ * @param floatingTerms    condizioni del tasso variabile; null = tasso fisso
+ * @param projectionCurve  curva dell'indice, su cui si stimano le rate non
+ *                         ancora fissate (ESTIMATED); null = tasso fisso
+ * @param levelInstallment piano francese: la rata si ricalcola a ogni fixing
  */
 public record LoanInput(
         String instrumentId,
@@ -30,7 +35,10 @@ public record LoanInput(
         List<Double> installmentFees,
         DiscountCurve discountCurve,
         double discountRate,
-        double creditSpread) implements CashFlowInput {
+        double creditSpread,
+        FloatingCouponProjector.Terms floatingTerms,
+        DiscountCurve projectionCurve,
+        boolean levelInstallment) implements CashFlowInput {
 
     public LoanInput {
         Objects.requireNonNull(valuationDate, "valuationDate");
@@ -47,5 +55,31 @@ public record LoanInput(
         if (upfrontFees < 0 || upfrontFees >= principal) {
             throw new IllegalArgumentException("upfront fees out of range");
         }
+        if ((floatingTerms == null) != (projectionCurve == null)) {
+            throw new IllegalArgumentException("A floating loan needs both its terms and a projection curve");
+        }
+    }
+
+    /**
+     * Mutuo valutato sulle rate cosi' come sono: tasso fisso, o variabile al
+     * tasso del piano.
+     */
+    public LoanInput(String instrumentId, LocalDate valuationDate, double principal, LocalDate disbursementDate,
+            double annualRate, CashFlowSchedule schedule, double upfrontFees, List<Double> installmentFees,
+            DiscountCurve discountCurve, double discountRate, double creditSpread) {
+        this(instrumentId, valuationDate, principal, disbursementDate, annualRate, schedule, upfrontFees, installmentFees,
+                discountCurve, discountRate, creditSpread, null, null, false);
+    }
+
+    /**
+     * Stesso mutuo con le rate non ancora fissate proiettate sulla curva.
+     */
+    public LoanInput projectedOn(FloatingCouponProjector.Terms terms, DiscountCurve curve, boolean level) {
+        return new LoanInput(instrumentId, valuationDate, principal, disbursementDate, annualRate, schedule, upfrontFees,
+                installmentFees, discountCurve, discountRate, creditSpread, terms, curve, level);
+    }
+
+    public boolean isFloating() {
+        return floatingTerms != null;
     }
 }

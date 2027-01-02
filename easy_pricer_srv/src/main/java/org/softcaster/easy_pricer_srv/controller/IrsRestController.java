@@ -5,6 +5,7 @@ import java.util.NoSuchElementException;
 import org.softcaster.easy_pricer_mds_core.MarketDataNotFoundException;
 import org.softcaster.easy_pricer_mds_core.dto.IrsPricingResponse;
 import org.softcaster.easy_pricer_srv.dto.IrsCashFlowDto;
+import org.softcaster.easy_pricer_srv.dto.IrsCurrentRatesDto;
 import org.softcaster.easy_pricer_srv.dto.IrsDealRequest;
 import org.softcaster.easy_pricer_srv.dto.IrsDealResponse;
 import org.softcaster.easy_pricer_srv.dto.IrsDto;
@@ -36,6 +37,15 @@ public class IrsRestController {
     @PostMapping(value = "/otc/irs/price", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<IrsPricingResponse> price(@RequestBody IrsDealRequest request) {
         return ResponseEntity.ok(service.price(request));
+    }
+
+    /**
+     * Tasso corrente delle gambe variabili dal fixing dell'indice, quello usato
+     * quando la richiesta non lo indica.
+     */
+    @PostMapping(value = "/otc/irs/current-rate", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<IrsCurrentRatesDto> currentRates(@RequestBody IrsDealRequest request) {
+        return ResponseEntity.ok(service.currentRates(request));
     }
 
     @PostMapping(value = "/otc/irs/deal", produces = MediaType.APPLICATION_JSON_VALUE)

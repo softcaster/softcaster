@@ -10,6 +10,7 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.softcaster.commons.utils.LoggerMgr;
 import org.softcaster.core.data.AssetClass;
+import org.softcaster.core.data.SystemBusinessCalendarDAO;
 import org.softcaster.core.data.account.AccountingEventDAO;
 import org.softcaster.core.data.account.AssetClassScriptMapping;
 import org.softcaster.core.data.account.AssetClassScriptMappingRepository;
@@ -83,6 +85,9 @@ public abstract class BaseAccountingEventService {
 
     @Autowired
     protected AssetClassScriptMappingRepository mappingRepository;
+
+    @Autowired
+    private SystemBusinessCalendarDAO systemBusinessCalendarDAO;
 
     @Autowired
     protected AccountingScriptResolver accountingScriptResolver;
@@ -146,6 +151,15 @@ public abstract class BaseAccountingEventService {
     }
 
     protected abstract void completeJournalEntries(JournalEntries entry, AccountingContext ctx);
+
+    /**
+     * Data contabile di ratei e cedole: la data ufficiale al momento della
+     * registrazione, cioe' in chiusura il giorno che si chiude (la data avanza
+     * solo quando tutti gli eventi sono contabilizzati), non quella del computer.
+     */
+    protected LocalDate officialDate() {
+        return systemBusinessCalendarDAO.findBySbcId(1).getOfficialDate();
+    }
 
     /**
      * Codice dello script della strategia per asset class ed evento

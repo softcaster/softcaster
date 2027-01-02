@@ -45,6 +45,18 @@ public class MarketQuoteDAO {
     }
 
     /**
+     * Ultima quotazione della serie fino alla data compresa, null se non ce
+     * ne sono.
+     */
+    @Transactional(readOnly = true)
+    public MarketQuote findLatestQuote(Integer marketQuoteDefinitionId, LocalDate date) {
+        return repository.findByMarketQuoteDefinition(marketQuoteDefinitionId).stream()
+                .filter(q -> q.getPrice() != null && !q.getBusinessDate().isAfter(date))
+                .max(java.util.Comparator.comparing(MarketQuote::getBusinessDate))
+                .orElse(null);
+    }
+
+    /**
      * Tutte le quotazioni di una serie.
      */
     @Transactional(readOnly = true)

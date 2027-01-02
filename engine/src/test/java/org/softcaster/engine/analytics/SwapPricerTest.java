@@ -12,6 +12,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.cashflow.ForwardScheduleGenerator;
+import org.softcaster.engine.cashflow.LoanScheduleBuilder;
+import org.softcaster.engine.cashflow.NotionalPlan;
 import org.softcaster.engine.cashflow.PaymentPeriod;
 import org.softcaster.engine.curve.CurveBootstrapper;
 import org.softcaster.engine.curve.CurveNode;
@@ -24,12 +26,14 @@ import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.SwapInput;
 import org.softcaster.engine.dto.SwapLegInput;
 import org.softcaster.engine.dto.SwapResult;
+import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.BusinessDayConvention;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.CurveNodeType;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
+import org.softcaster.engine.enums.LegType;
 import org.softcaster.engine.enums.OffsetType;
 
 /**
@@ -75,12 +79,12 @@ class SwapPricerTest {
     }
 
     private static SwapLegInput fixed(LocalDate start, int years, double rate) {
-        return SwapLegInput.fixed(N, schedule(start, years, Frequency.ANNUAL, DaycountBasis.EUR_30_360, rate,
+        return SwapLegInput.fixed(schedule(start, years, Frequency.ANNUAL, DaycountBasis.EUR_30_360, rate,
                 CashFlowStatus.RECORDED), rate);
     }
 
     private static SwapLegInput floating(CashFlowSchedule schedule, int indexMonths, double spread, DiscountCurve projection) {
-        return SwapLegInput.floating(N, schedule, new FloatingCouponProjector.Terms(spread, null, indexMonths, 2,
+        return SwapLegInput.floating(schedule, new FloatingCouponProjector.Terms(spread, null, indexMonths, 2,
                 schedule.daycount(), schedule.frequency()), projection);
     }
 
@@ -197,7 +201,7 @@ class SwapPricerTest {
     void couponPostponedByAHolidayIsStillAccruedAndUnpaid() {
         // periodo finito venerdi' 18/12, pagamento lunedi' 21/12
         CashFlow late = new CashFlow(TODAY.minusYears(1), TODAY, TODAY.plusDays(3), 0., 240_000., N, CashFlowStatus.RECORDED);
-        SwapLegInput fix = SwapLegInput.fixed(N, new CashFlowSchedule(List.of(late), DaycountBasis.EUR_30_360, Frequency.ANNUAL,
+        SwapLegInput fix = SwapLegInput.fixed(new CashFlowSchedule(List.of(late), DaycountBasis.EUR_30_360, Frequency.ANNUAL,
                 Compounding.SIMPLE), 0.024);
         SwapResult r = price(TODAY, fix, floating(TODAY, 1, 6, 0., flat(0.02)), flat(0.018));
         assertEquals(240_000., r.leg1().accruedInterest(), 1e-9);
@@ -207,6 +211,102 @@ class SwapPricerTest {
                 floating(TODAY.plusDays(3), 1, 6, 0., flat(0.02)), flat(0.018));
         assertEquals(0., paid.leg1().presentValue(), 0.);
         assertTrue(Double.isNaN(paid.leg1().parValue()));
+    }
+
+    private static CashFlowSchedule amortizing(LocalDate start, int years, Frequency frequency, DaycountBasis daycount,
+            double rate, AmortizationSchedule type, CashFlowStatus status) {
+        List<PaymentPeriod> periods = new ForwardScheduleGenerator().generate(start, start.plusYears(years), frequency,
+                BusinessDayConvention.UNADJUSTED, daycount, d -> false);
+        List<CashFlow> plan = NotionalPlan.fromLoan(new LoanScheduleBuilder().cashFlows(N, rate, type, periods, frequency, 0, daycount));
+        return new CashFlowSchedule(plan.stream().map(cf -> new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(),
+                0., cf.interest(), cf.outstandingBalance(), status)).toList(), daycount, frequency, Compounding.SIMPLE);
+    }
+
+    @Test
+    void fixedLegOnAFrenchPlanPaysTheInterestOfTheLoan() {
+        LocalDate start = TODAY;
+        CashFlowSchedule plan = amortizing(start, 5, Frequency.SEMI_ANNUAL, DaycountBasis.EUR_30_360, 0.03,
+                AmortizationSchedule.SAS, CashFlowStatus.RECORDED);
+        // rata costante: interesse + calo del nozionale
+        double installment = N * 0.015 / (1 - Math.pow(1.015, -10));
+        List<CashFlow> flows = plan.flows();
+        for (int k = 0; k < flows.size(); k++) {
+            double next = k + 1 < flows.size() ? flows.get(k + 1).outstandingBalance() : 0.;
+            assertEquals(installment, flows.get(k).interest() + flows.get(k).outstandingBalance() - next, 1e-6, "period " + k);
+        }
+        // gamba variabile sulla stessa curva con lo stesso nozionale: somma di N(k) x (DF inizio - DF fine)
+        DiscountCurve curve = flat(0.02);
+        CashFlowSchedule estimated = new CashFlowSchedule(NotionalPlan.follow(
+                schedule(start, 5, Frequency.SEMI_ANNUAL, DaycountBasis.ACT_360, 0., CashFlowStatus.ESTIMATED).flows(), flows),
+                DaycountBasis.ACT_360, Frequency.SEMI_ANNUAL, Compounding.SIMPLE);
+        SwapResult r = price(TODAY, SwapLegInput.fixed(plan, 0.03), floating(estimated, 6, 0., curve), curve);
+        double expected = 0.;
+        for (CashFlow cf : flows) {
+            expected += cf.outstandingBalance()
+                    * (curve.getDiscountFactor(cf.accrualStart()) - curve.getDiscountFactor(cf.accrualEnd()));
+        }
+        assertEquals(expected, r.leg2().presentValue(), 1e-4);
+        SwapResult atPar = price(TODAY, SwapLegInput.fixed(new CashFlowSchedule(flows.stream().map(cf -> new CashFlow(
+                cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(), 0., cf.interest() * r.leg1().parValue() / 0.03,
+                cf.outstandingBalance(), cf.cashFlowStatus())).toList(), DaycountBasis.EUR_30_360, Frequency.SEMI_ANNUAL,
+                Compounding.SIMPLE), r.leg1().parValue()), floating(estimated, 6, 0., curve), curve);
+        assertEquals(0., atPar.npv(), 1e-4);
+    }
+
+    @Test
+    void frenchPlanOnAFloatingLegIsRecomputedAsTheLoanDoes() {
+        DiscountCurve projection = flat(0.025);
+        double spread = 0.012;
+        // 30/360: gli interessi di un mutuo francese contano mesi interi, qualunque sia il suo daycount
+        CashFlowSchedule plan = amortizing(TODAY, 5, Frequency.SEMI_ANNUAL, DaycountBasis.EUR_30_360, 0.03,
+                AmortizationSchedule.SAS, CashFlowStatus.ESTIMATED);
+        CashFlowSchedule fixedPlan = new CashFlowSchedule(NotionalPlan.follow(schedule(TODAY, 5, Frequency.ANNUAL,
+                DaycountBasis.EUR_30_360, 0.03, CashFlowStatus.RECORDED).flows(), plan.flows()),
+                DaycountBasis.EUR_30_360, Frequency.ANNUAL, Compounding.SIMPLE);
+        SwapInput in = new SwapInput("TEST", TODAY, floating(plan, 6, spread, projection), SwapLegInput.fixed(fixedPlan, 0.03),
+                flat(0.018), LegType.LEG_1);
+        SwapResult r = pricer.calculate(in);
+
+        // mutuo variabile equivalente, proiettato dal motore dei mutui
+        List<CashFlow> loan = new LoanScheduleBuilder().cashFlows(N, 0.03, AmortizationSchedule.SAS,
+                new ForwardScheduleGenerator().generate(TODAY, TODAY.plusYears(5), Frequency.SEMI_ANNUAL,
+                        BusinessDayConvention.UNADJUSTED, DaycountBasis.ACT_360, d -> false),
+                Frequency.SEMI_ANNUAL, 0, DaycountBasis.ACT_360).stream().map(cf -> new CashFlow(cf.accrualStart(),
+                        cf.accrualEnd(), cf.paymentDate(), cf.principal(), cf.interest(), cf.outstandingBalance(),
+                        CashFlowStatus.ESTIMATED)).toList();
+        List<CashFlow> projected = FloatingCouponProjector.projectLoan(loan, projection, TODAY, new FloatingCouponProjector.Terms(
+                spread, null, 6, 2, DaycountBasis.ACT_360, Frequency.SEMI_ANNUAL), N, true);
+        for (int k = 0; k < projected.size(); k++) {
+            assertEquals(projected.get(k).interest(), r.leg1().flows().get(k).interest(), 1e-4, "interest " + k);
+            assertEquals(projected.get(k).outstandingBalance() + projected.get(k).principal(),
+                    r.leg1().flows().get(k).outstandingBalance(), 1e-4, "notional " + k);
+        }
+        // la gamba fissa annuale segue il nozionale di inizio periodo
+        for (int y = 0; y < 5; y++) {
+            assertEquals(r.leg1().flows().get(2 * y).outstandingBalance(), r.leg2().flows().get(y).outstandingBalance(), 1e-6);
+            assertEquals(0.03 * r.leg2().flows().get(y).outstandingBalance(), r.leg2().flows().get(y).interest(), 1e-4);
+        }
+        // tassi piu' alti: il francese rimborsa piu' tardi, il DV01 ne tiene conto
+        double bp = 0.0001;
+        SwapResult up = pricer.calculate(new SwapInput("TEST", TODAY, floating(plan, 6, spread, flat(0.025 + bp)),
+                SwapLegInput.fixed(fixedPlan, 0.03), flat(0.018), LegType.LEG_1));
+        assertTrue(up.leg1().flows().get(9).outstandingBalance() > r.leg1().flows().get(9).outstandingBalance());
+        assertEquals(up.npv() - r.npv(), r.leg1().projectionDv01(), 1e-4);
+    }
+
+    @Test
+    void replanKeepsPreAmortizationAndHandlesZeroRates() {
+        List<PaymentPeriod> periods = new ForwardScheduleGenerator().generate(TODAY, TODAY.plusYears(5), Frequency.SEMI_ANNUAL,
+                BusinessDayConvention.UNADJUSTED, DaycountBasis.EUR_30_360, d -> false);
+        List<CashFlow> plan = NotionalPlan.fromLoan(new LoanScheduleBuilder().cashFlows(N, 0.03, AmortizationSchedule.SAS, periods,
+                Frequency.SEMI_ANNUAL, 2, DaycountBasis.EUR_30_360));
+        // stesso tasso: il piano non cambia
+        List<CashFlow> same = NotionalPlan.replan(plan, 0, 0.03);
+        List<CashFlow> zero = NotionalPlan.replan(plan, 0, 0.);
+        for (int k = 0; k < plan.size(); k++) {
+            assertEquals(plan.get(k).outstandingBalance(), same.get(k).outstandingBalance(), 1e-6, "period " + k);
+            assertEquals(k < 3 ? N : N * (10 - k) / 8., zero.get(k).outstandingBalance(), 1e-6, "zero rate, period " + k);
+        }
     }
 
     @Test

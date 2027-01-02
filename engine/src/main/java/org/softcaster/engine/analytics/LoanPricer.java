@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.DoubleUnaryOperator;
 import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.cashflow.CashFlowHelper;
+import org.softcaster.engine.curve.FloatingCouponProjector;
 import org.softcaster.engine.dto.CashFlowAnalytics;
 import org.softcaster.engine.dto.CashFlowDetail;
 import org.softcaster.engine.dto.LoanInput;
@@ -22,6 +23,11 @@ import org.softcaster.engine.dto.LoanResult;
  * credito continuo su ACT/365. DV01 = fair value con +1 punto base meno fair
  * value.
  *
+ * Tasso variabile con curva dell'indice: le rate non ancora fissate si stimano
+ * sui tassi a termine (FloatingCouponProjector.projectLoan) e il DV01 sposta
+ * anche quella curva, come per gli swap: il mutuo resta sensibile ai tassi solo
+ * fino al prossimo fixing, a parte lo spread.
+ *
  * TAEG (direttiva 2008/48/CE): tasso annuo i tale che il netto erogato
  * (capitale - spese all'erogazione) sia uguale alla somma delle rate e delle
  * spese per rata scontate con (1 + i)^-t, t in anni ACT/365 dall'erogazione.
@@ -35,10 +41,10 @@ public class LoanPricer extends AbstractFixedIncomePricer<LoanInput, LoanResult>
     public LoanResult calculate(LoanInput in) {
         List<CashFlow> flows = in.schedule().flows();
         LocalDate v = in.valuationDate();
-        List<CashFlow> future = CashFlowHelper.futureFlows(flows, v);
+        List<CashFlow> future = futureFlows(in, 0.);
 
         double pv = presentValue(in, future, 0.);
-        double dv01 = presentValue(in, future, ONE_BP) - pv;
+        double dv01 = presentValue(in, futureFlows(in, ONE_BP), ONE_BP) - pv;
         double modifiedDuration = pv > 0 ? -dv01 / pv / ONE_BP : 0.;
 
         double accrued = flows.stream()
@@ -67,7 +73,21 @@ public class LoanPricer extends AbstractFixedIncomePricer<LoanInput, LoanResult>
 
         return new LoanResult(in.instrumentId(), v, analytics, outstanding,
                 next == null ? null : next.paymentDate(), next == null ? 0. : next.getTotalAmount(),
-                installment, taeg(in), totalInterest, totalFees);
+                installment, taeg(in), totalInterest, totalFees, future);
+    }
+
+    /**
+     * Rate non ancora pagate; quelle variabili da fissare con il tasso a
+     * termine della curva dell'indice, spostata di shift (continuo).
+     */
+    private static List<CashFlow> futureFlows(LoanInput in, double shift) {
+        List<CashFlow> flows = in.schedule().flows();
+        if (in.isFloating()) {
+            flows = FloatingCouponProjector.projectLoan(flows,
+                    shift == 0. ? in.projectionCurve() : SwapPricer.shifted(in.projectionCurve(), shift),
+                    in.valuationDate(), in.floatingTerms(), in.principal(), in.levelInstallment());
+        }
+        return CashFlowHelper.futureFlows(flows, in.valuationDate());
     }
 
     /**

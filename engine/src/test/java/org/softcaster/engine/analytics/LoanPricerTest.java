@@ -1,21 +1,29 @@
 package org.softcaster.engine.analytics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.util.Collections;
+import java.util.Currency;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.cashflow.HolidayCalendar;
 import org.softcaster.engine.cashflow.LoanScheduleBuilder;
 import org.softcaster.engine.cashflow.PaymentPeriod;
+import org.softcaster.engine.curve.CurveNode;
+import org.softcaster.engine.curve.DiscountCurve;
+import org.softcaster.engine.curve.FloatingCouponProjector;
+import org.softcaster.engine.curve.YieldCurve;
 import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.LoanInput;
 import org.softcaster.engine.dto.LoanResult;
 import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.BusinessDayConvention;
+import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.DaycountBasis;
 import org.softcaster.engine.enums.Frequency;
@@ -135,5 +143,85 @@ class LoanPricerTest {
         assertEquals(P - paid, r.outstandingPrincipal(), 1e-6);
         assertEquals(f.get(12).interest() * 15 / 30, r.analytics().accruedInterest(), 1e-6);
         assertEquals(228, r.analytics().flows().size());
+    }
+
+    // ------------------------------------------------------------------------
+    // -- Tasso variabile
+    // ------------------------------------------------------------------------
+
+    /** Curva quotata non piatta alla data di erogazione. */
+    private static DiscountCurve curve() {
+        return YieldCurve.fromDiscountFactors(DISBURSEMENT, Currency.getInstance("EUR"),
+                List.of(new CurveNode(365, Math.exp(-0.022)), new CurveNode(3650, Math.exp(-0.30)),
+                        new CurveNode(9000, Math.exp(-0.034 * 9000 / 365.))));
+    }
+
+    private static List<CashFlow> estimated(List<CashFlow> flows, int fixed) {
+        return IntStream.range(0, flows.size()).mapToObj(k -> {
+            CashFlow cf = flows.get(k);
+            return new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(), cf.principal(), cf.interest(),
+                    cf.outstandingBalance(), k < fixed ? CashFlowStatus.RECORDED : CashFlowStatus.ESTIMATED);
+        }).toList();
+    }
+
+    private static FloatingCouponProjector.Terms terms(double spread, Double floor, Double cap) {
+        return new FloatingCouponProjector.Terms(spread, floor, cap, 1, 2, DaycountBasis.EUR_30_360, Frequency.MONTHLY);
+    }
+
+    @Test
+    void projectionAtTheContractRateGivesBackThePlan() {
+        // floor = cap = tasso del piano: ogni rata si rifissa allo stesso tasso
+        for (AmortizationSchedule type : List.of(AmortizationSchedule.SAS, AmortizationSchedule.SLP, AmortizationSchedule.IOL)) {
+            List<CashFlow> plan = flows(type, null, 3);
+            List<CashFlow> projected = FloatingCouponProjector.projectLoan(estimated(plan, 1), curve(), DISBURSEMENT,
+                    terms(0.01, RATE, RATE), P, type == AmortizationSchedule.SAS);
+            for (int k = 0; k < plan.size(); k++) {
+                assertEquals(plan.get(k).principal(), projected.get(k).principal(), 1e-5, type + " " + k);
+                assertEquals(plan.get(k).interest(), projected.get(k).interest(), 1e-5, type + " " + k);
+                assertEquals(plan.get(k).outstandingBalance(), projected.get(k).outstandingBalance(), 1e-5, type + " " + k);
+            }
+        }
+    }
+
+    @Test
+    void frenchPlanRecomputesTheInstallmentAtEveryReset() {
+        List<CashFlow> plan = estimated(flows(AmortizationSchedule.SAS, null, 2), 5);
+        List<CashFlow> projected = FloatingCouponProjector.projectLoan(plan, curve(), DISBURSEMENT, terms(0.01, null, null), P, true);
+        assertEquals(plan.subList(0, 5), projected.subList(0, 5));   // gia' fissate: come sono
+        assertEquals(P, projected.stream().mapToDouble(CashFlow::principal).sum(), 1e-6);
+        assertEquals(0., projected.get(239).outstandingBalance(), 1e-6);
+        // rata 100: annualita' sul residuo e sulle rate che restano, al suo tasso
+        CashFlow cf = projected.get(100);
+        double balance = projected.get(99).outstandingBalance();
+        double i = cf.interest() / balance;
+        assertEquals(balance * i / (1 - Math.pow(1 + i, -140)), cf.getTotalAmount(), 1e-6);
+        assertTrue(Math.abs(projected.get(150).interest() / projected.get(149).outstandingBalance() - i) > 1e-6);
+    }
+
+    @Test
+    void floatingLoanOnItsOwnCurveIsAtParWithoutRateRisk() {
+        // act/360 come l'indice, spread zero, sconto sulla stessa curva
+        List<PaymentPeriod> periods = builder.periods(DISBURSEMENT, null, MATURITY, Frequency.MONTHLY,
+                BusinessDayConvention.UNADJUSTED, DaycountBasis.ACT_360, NO_HOLIDAYS);
+        for (AmortizationSchedule type : List.of(AmortizationSchedule.SLP, AmortizationSchedule.IOL)) {
+            List<CashFlow> plan = estimated(builder.cashFlows(P, RATE, type, periods, Frequency.MONTHLY, 0, DaycountBasis.ACT_360), 0);
+            LoanInput atPlanRate = new LoanInput("TEST", DISBURSEMENT, P, DISBURSEMENT, RATE,
+                    new CashFlowSchedule(plan, DaycountBasis.ACT_360, Frequency.MONTHLY, Compounding.COMPOUNDED),
+                    0., Collections.nCopies(plan.size(), 0.), curve(), 0., 0.);
+            LoanResult r = pricer.calculate(atPlanRate.projectedOn(
+                    new FloatingCouponProjector.Terms(0., null, 1, 2, DaycountBasis.ACT_360, Frequency.MONTHLY), curve(), false));
+            assertEquals(P, r.analytics().dirtyPrice(), 1e-6, type.toString());
+            assertEquals(0., r.analytics().dv01(), 1e-3, type.toString());
+            assertTrue(pricer.calculate(atPlanRate).analytics().dv01() < -100.);   // a tasso fermo: come un fisso
+            assertEquals(pricer.taeg(atPlanRate), r.taeg(), 1e-12);
+        }
+    }
+
+    @Test
+    void startedPeriodWithoutFixingIsAnError() {
+        List<CashFlow> plan = estimated(flows(AmortizationSchedule.IOL, null, 0), 0);
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> FloatingCouponProjector.projectLoan(plan, curve(),
+                DISBURSEMENT.plusDays(1), terms(0.01, null, null), P, false));
+        assertTrue(e.getMessage().startsWith("Missing index fixing"), e.getMessage());
     }
 }

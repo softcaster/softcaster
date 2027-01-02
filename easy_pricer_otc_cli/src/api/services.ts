@@ -1,12 +1,13 @@
 import { apiDelete, apiGet, apiPost, apiPut } from './client';
 import type {
     AccumulatorDealRequest, AccumulatorDealResponse, AccumulatorDto, AccumulatorPricingResponse, CurrencyDto, DiscountCurveDto, FinancialTxnDto,
-    GenericMasterDataDto, IrsCashFlow, IrsDealRequest, IrsDealResponse, IrsDto, IrsPricingResponse, LoanCashFlow, LoanDealRequest, LoanDto, LoanPricingResponse,
+    CurrentRate, GenericMasterDataDto, HedgeGroupDto, HedgeGroupPricingResponse, HedgeGroupRequest, HedgeProposal, IrsCashFlow, IrsCurrentRates, IrsDealRequest, IrsDealResponse, IrsDto, IrsPricingResponse, LoanCashFlow, LoanDealRequest, LoanDto, LoanPricingResponse,
     OptionPricingResponse, OtcOptionDealRequest, OtcOptionDealResponse, OtcOptionDto, RefRateIndexDto,
 } from './types';
 
 // Mutui
 export const priceLoan = (r: LoanDealRequest) => apiPost<LoanPricingResponse>('/otc/loan/price', r);
+export const fetchLoanCurrentRate = (r: LoanDealRequest) => apiPost<CurrentRate>('/otc/loan/current-rate', r);
 export const bookLoan = (r: LoanDealRequest) => apiPost<LoanPricingResponse>('/otc/loan/deal', r);
 /** Modifica di un deal registrato: PENDING aggiornato, EXECUTED -> TO_AMEND. */
 export const amendLoan = (txnId: number, r: LoanDealRequest) => apiPut<LoanDto>(`/otc/loan/deal/${txnId}`, r);
@@ -39,12 +40,22 @@ export const valueOtcOption = (code: string, r: Partial<OtcOptionDealRequest>, d
 
 // Interest rate swap
 export const priceIrs = (r: IrsDealRequest) => apiPost<IrsPricingResponse>('/otc/irs/price', r);
+export const fetchIrsCurrentRates = (r: IrsDealRequest) => apiPost<IrsCurrentRates>('/otc/irs/current-rate', r);
 export const bookIrs = (r: IrsDealRequest) => apiPost<IrsDealResponse>('/otc/irs/deal', r);
 /** Modifica di un deal registrato: PENDING aggiornato, EXECUTED -> TO_AMEND. */
 export const amendIrs = (txnId: number, r: IrsDealRequest) => apiPut<IrsDealResponse>(`/otc/irs/deal/${txnId}`, r);
 export const fetchSwaps = () => apiGet<IrsDto[]>('/otc/irs/r01');
 export const fetchIrsCashFlows = (code: string) => apiGet<IrsCashFlow[]>(`/otc/irs/cashflows/${encodeURIComponent(code)}`);
 export const valueIrs = (code: string) => apiPost<IrsPricingResponse>(`/otc/irs/value/${encodeURIComponent(code)}`, {});
+
+// Gruppi di copertura
+export const fetchHedgeGroups = () => apiGet<HedgeGroupDto[]>('/otc/hedge-group/r01');
+/** Valutazione alla data ufficiale, anche di un gruppo non ancora salvato. */
+export const valueHedgeGroup = (r: HedgeGroupRequest) => apiPost<HedgeGroupPricingResponse>('/otc/hedge-group/value', r);
+export const proposeHedgeSwap = (r: HedgeGroupRequest) => apiPost<HedgeProposal>('/otc/hedge-group/propose-swap', r);
+export const createHedgeGroup = (r: HedgeGroupRequest) => apiPost<HedgeGroupDto>('/otc/hedge-group', r);
+export const updateHedgeGroup = (id: number, r: HedgeGroupRequest) => apiPut<HedgeGroupDto>(`/otc/hedge-group/${id}`, r);
+export const closeHedgeGroup = (id: number) => apiPost<HedgeGroupDto>(`/otc/hedge-group/${id}/close`, {});
 
 // Indici dei tassi variabili
 export const fetchRefRateIndexes = () => apiGet<RefRateIndexDto[]>('/ref_rate_index/r01');

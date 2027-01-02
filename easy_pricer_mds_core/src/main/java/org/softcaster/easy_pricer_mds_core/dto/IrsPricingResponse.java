@@ -40,9 +40,10 @@ public class IrsPricingResponse implements Serializable {
     }
 
     /**
-     * Un flusso non ancora pagato; rate in punti percentuali, spread compreso.
+     * Un flusso non ancora pagato; notional = quello del periodo, rate in punti
+     * percentuali, spread compreso.
      */
     public record Flow(LocalDate startDate, LocalDate endDate, LocalDate paymentDate, String status,
-            double rate, double interest, double discountFactor, double presentValue) {
+            double notional, double rate, double interest, double discountFactor, double presentValue) {
     }
 }

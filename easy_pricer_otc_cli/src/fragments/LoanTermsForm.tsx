@@ -3,14 +3,23 @@ import { Button } from 'primereact/button';
 import { Calendar } from 'primereact/calendar';
 import { Dropdown } from 'primereact/dropdown';
 import { InputText } from 'primereact/inputtext';
-import { fetchCurrencies } from '../api/services';
-import type { CurrencyDto, LoanFeeInput } from '../api/types';
+import { fetchCurrencies, fetchLoanCurrentRate } from '../api/services';
+import type { CurrencyDto, CurrentRate, LoanFeeInput } from '../api/types';
 import { CurveDropdown } from '../components/CurveDropdown';
+import { fmt } from '../components/format';
 import { IndexDropdown } from '../components/IndexDropdown';
 import { Choice, Field, FormTabs, Grid, NumberInput, type TabDef } from '../components/ui';
 import { useEnums } from '../model/enums';
-import type { LoanFormState } from '../model/loanForm';
+import { loanRequest, newLoanForm, type LoanFormState } from '../model/loanForm';
 import { RATE_TYPES } from '../model/options';
+import { currentRateNote, useServerResult, type ServerResult } from './currentRate';
+
+const rateNote = (value: LoanFormState, { data, error }: ServerResult<CurrentRate>): ReactNode => {
+    if (value.rateType !== 'FLOATING' || value.annualRate !== null) {
+        return undefined;
+    }
+    return value.indexCode ? currentRateNote(data, error) : 'Choose the index in Floating rate';
+};
 
 /**
  * Form a schede di un mutuo: termini, tasso variabile, spese, registrazione
@@ -36,6 +45,8 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
     const set = <K extends keyof LoanFormState>(key: K, v: LoanFormState[K]) => onChange({ ...value, [key]: v });
     const setFee = (index: number, fee: LoanFeeInput) => set('fees', value.fees.map((x, i) => (i === index ? fee : x)));
     const floating = value.rateType === 'FLOATING';
+    const currentRate = useServerResult(
+        floating && value.annualRate === null && value.indexCode ? loanRequest(value) : null, fetchLoanCurrentRate);
     const enums = useEnums('amortizationSchedule', 'loanFrequency', 'daycountBasis', 'rollConvention', 'loanFeeType', 'feeBasis', 'feeTiming');
     const [currencies, setCurrencies] = useState<CurrencyDto[]>([]);
 
@@ -55,7 +66,8 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
         <Grid>
             {!rateTypeLocked && (
                 <Field label="Rate" col={3}>
-                    <Choice value={value.rateType} options={RATE_TYPES} disabled={readOnly} onChange={(v) => set('rateType', v)} />
+                    <Choice value={value.rateType} options={RATE_TYPES} disabled={readOnly}
+                        onChange={(v) => onChange({ ...value, rateType: v, annualRate: newLoanForm(v).annualRate })} />
                 </Field>
             )}
             <Field label="Principal" col={3}>
@@ -65,8 +77,10 @@ export const LoanFormTabs = ({ value, onChange, readOnly = false, rateTypeLocked
                 <Dropdown value={value.currency} options={currencyOptions} disabled={readOnly} filter onChange={(e) => set('currency', e.value)} />
             </Field>
             <Field label={floating ? 'Current rate %' : 'Nominal rate %'} col={2}
-                hint={floating ? 'Index + spread at the date: applied to future installments' : 'Annual nominal rate'}>
-                <NumberInput value={value.annualRate} disabled={readOnly} onChange={(v) => set('annualRate', v)} digits={4} maxDigits={6} />
+                hint={floating ? 'Empty = index fixing of the current period + spread. Applied to future installments until their own fixing' : 'Annual nominal rate'}
+                note={rateNote(value, currentRate)}>
+                <NumberInput value={value.annualRate} disabled={readOnly} onChange={(v) => set('annualRate', v)} digits={4} maxDigits={6}
+                    placeholder={currentRate.data ? fmt(currentRate.data.annualRate, 4) : undefined} />
             </Field>
             <Field label="Pre-amortization" col={2} hint="Initial interest-only installments">
                 <NumberInput value={value.preAmortizationPeriods} disabled={readOnly} onChange={(v) => set('preAmortizationPeriods', v ?? 0)}

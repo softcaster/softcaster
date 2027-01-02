@@ -35,6 +35,9 @@ delete from official_instrument_quote where master_data in (select id_master_dat
 delete from instrument_quote where master_data in (select id_master_data from otc_md);
 delete from broker_instrument_rules where master_data in (select id_master_data from otc_md);
 
+-- gruppi di copertura (swap e mutui): i contratti coperti seguono in cascata
+delete from hedge_group;
+
 -- mutui: spese, piano, foglie
 delete from loan_fee where master_data in (select id_master_data from otc_md);
 delete from cash_flow_reset where master_data in (select id_master_data from otc_md);
@@ -67,6 +70,7 @@ ALTER SEQUENCE financial_txn_components_s RESTART WITH 1;
 ALTER SEQUENCE financial_txn_s RESTART WITH 1;
 -- sequence usate solo dagli OTC; master_data_s e cash_flow_item_s sono condivise con le altre anagrafiche
 ALTER SEQUENCE loan_fee_s RESTART WITH 1;
+ALTER SEQUENCE hedge_group_s RESTART WITH 1;
 ALTER SEQUENCE accumulator_fixing_s RESTART WITH 1;
 --ALTER SEQUENCE instrument_quote_s RESTART WITH 1;
 --ALTER SEQUENCE instrument_quote_s RESTART WITH 1;

@@ -20,7 +20,8 @@ public class LoanDealRequest {
     public String rateType = "FIXED";
     public String currency = "EUR";
     public Double principalAmount;
-    // TAN in punti percentuali (3.2 = 3,2%); per il variabile: tasso corrente (indice + spread)
+    // TAN in punti percentuali (3.2 = 3,2%); per il variabile: tasso corrente (indice + spread),
+    // vuoto = calcolato dal fixing del periodo in corso
     public Double annualRate;
     public LocalDate disbursementDate;
     // vuota = erogazione + un periodo; se non cade a un periodo pieno il primo periodo e' preammortamento tecnico

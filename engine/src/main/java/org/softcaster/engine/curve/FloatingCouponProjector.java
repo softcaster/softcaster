@@ -5,11 +5,13 @@
 package org.softcaster.engine.curve;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
 import org.softcaster.engine.cashflow.CashFlow;
+import org.softcaster.engine.cashflow.NotionalPlan;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.Compounding;
 import org.softcaster.engine.enums.DaycountBasis;
@@ -39,6 +41,8 @@ public final class FloatingCouponProjector {
      * @param spread margin over the index, decimal (0,003 = 30 bp)
      * @param floor minimum coupon rate (applied to index + spread), or null for
      * none
+     * @param cap maximum coupon rate (applied to index + spread), or null for
+     * none
      * @param indexMonths tenor of the index (6 for Euribor 6M)
      * @param fixingLagDays business days between the fixing of the index and
      * the start of the accrual period (2 for CCT: Euribor is set two business
@@ -48,9 +52,16 @@ public final class FloatingCouponProjector {
      * @param frequency coupon frequency, only needed by the day count
      * calculator
      */
-    public record Terms(double spread, Double floor, int indexMonths, int fixingLagDays,
+    public record Terms(double spread, Double floor, Double cap, int indexMonths, int fixingLagDays,
             DaycountBasis accrualDaycount, Frequency frequency) {
 
+        /**
+         * No cap.
+         */
+        public Terms(double spread, Double floor, int indexMonths, int fixingLagDays,
+                DaycountBasis accrualDaycount, Frequency frequency) {
+            this(spread, floor, null, indexMonths, fixingLagDays, accrualDaycount, frequency);
+        }
     }
 
     /**
@@ -142,42 +153,140 @@ public final class FloatingCouponProjector {
      * coupon whose period has already started is an error (its fixing is
      * missing), never valued at the stored estimate.
      *
-     * @param flows coupons not paid yet
+     * @param flows coupons not paid yet; outstandingBalance = notional of the
+     * period
      * @param projectionCurve
      * @param valuationDate
      * @param terms
-     * @param notional
      * @return
      */
     public static List<CashFlow> projectUnfixed(List<CashFlow> flows, DiscountCurve projectionCurve,
-            LocalDate valuationDate, Terms terms, double notional) {
+            LocalDate valuationDate, Terms terms) {
         List<CashFlow> out = new ArrayList<>(flows.size());
         for (CashFlow cf : flows) {
             if (cf.cashFlowStatus() != CashFlowStatus.ESTIMATED) {
                 out.add(cf);
-            } else if (cf.accrualStart().isBefore(valuationDate)) {
-                throw new IllegalStateException("Missing index fixing for the period " + cf.accrualStart() + " - "
-                        + cf.accrualEnd() + ", already started on " + valuationDate);
             } else {
-                out.add(projectCoupon(cf, projectionCurve, terms, notional));
+                requireNotStarted(cf, valuationDate);
+                out.add(projectCoupon(cf, projectionCurve, terms, cf.outstandingBalance()));
             }
         }
         return out;
     }
 
+    /**
+     * Swap leg whose notional follows a French plan recomputed at every reset,
+     * as a floating-rate loan does: notionals of all the periods at the
+     * projected rates (see NotionalPlan.replan, used by the end of day at each
+     * fixing). Interests are left to projectUnfixed.
+     *
+     * @param flows the whole leg, in date order
+     */
+    public static List<CashFlow> projectNotionals(List<CashFlow> flows, DiscountCurve projectionCurve,
+            LocalDate valuationDate, Terms terms) {
+        List<CashFlow> out = flows;
+        for (int k = 0; k < flows.size(); k++) {
+            CashFlow cf = flows.get(k);
+            if (cf.cashFlowStatus() == CashFlowStatus.ESTIMATED) {
+                requireNotStarted(cf, valuationDate);
+                out = NotionalPlan.replan(out, k, projectedRate(cf, projectionCurve, terms));
+            }
+        }
+        return out;
+    }
+
+    private static void requireNotStarted(CashFlow cf, LocalDate valuationDate) {
+        if (cf.accrualStart().isBefore(valuationDate)) {
+            throw new IllegalStateException("Missing index fixing for the period " + cf.accrualStart() + " - "
+                    + cf.accrualEnd() + ", already started on " + valuationDate);
+        }
+    }
+
+    /**
+     * Floating-rate loan: like projectUnfixed (the status decides), on the
+     * outstanding principal of each period. Straight-line and bullet plans keep
+     * their principal amounts; with a level installment (French plan) every
+     * reset recomputes the installment on the remaining principal and number of
+     * installments, as the end of day does when it fixes the rate, so the
+     * principal amounts change too.
+     *
+     * @param flows the whole plan from the disbursement, in date order
+     * @param projectionCurve
+     * @param valuationDate
+     * @param terms
+     * @param principal principal at the disbursement
+     * @param levelInstallment French plan
+     * @return
+     */
+    public static List<CashFlow> projectLoan(List<CashFlow> flows, DiscountCurve projectionCurve,
+            LocalDate valuationDate, Terms terms, double principal, boolean levelInstallment) {
+        List<CashFlow> out = new ArrayList<>(flows.size());
+        double balance = principal;
+        for (int k = 0; k < flows.size(); k++) {
+            CashFlow cf = flows.get(k);
+            if (cf.cashFlowStatus() == CashFlowStatus.ESTIMATED) {
+                requireNotStarted(cf, valuationDate);
+                double rate = projectedRate(cf, projectionCurve, terms);
+                cf = levelInstallment && cf.principal() > 0.
+                        ? levelInstallment(flows, k, rate, balance)
+                        : withRate(cf, rate, terms, balance);
+            }
+            balance = Math.max(balance - cf.principal(), 0.);
+            out.add(new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(), cf.principal(), cf.interest(),
+                    balance, cf.cashFlowStatus()));
+        }
+        return out;
+    }
+
+    /**
+     * Installment k of a French plan at the given rate: the remaining estimated
+     * installments repay the balance, less the principal of the later ones
+     * already fixed (kept as stored).
+     */
+    private static CashFlow levelInstallment(List<CashFlow> flows, int k, double rate, double balance) {
+        CashFlow cf = flows.get(k);
+        int n = 1;
+        double toAmortize = balance;
+        for (CashFlow later : flows.subList(k + 1, flows.size())) {
+            if (later.cashFlowStatus() == CashFlowStatus.ESTIMATED) {
+                n++;
+            } else {
+                toAmortize -= later.principal();
+            }
+        }
+        // periodic rate as in FrenchAmortizationStrategy
+        long days = ChronoUnit.DAYS.between(cf.accrualStart(), cf.accrualEnd());
+        double periodic = rate * Math.max(1, Math.round(days / (365.25 / 12))) / 12.;
+        double interest = balance * periodic;
+        double payment = periodic == 0. ? toAmortize / n : toAmortize * periodic / (1. - Math.pow(1. + periodic, -n));
+        return new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(),
+                n == 1 ? toAmortize : payment - interest, interest, cf.outstandingBalance(), cf.cashFlowStatus());
+    }
+
     private static CashFlow projectCoupon(CashFlow cf, DiscountCurve projectionCurve, Terms terms, double outstandingBalance) {
+        return withRate(cf, projectedRate(cf, projectionCurve, terms), terms, outstandingBalance);
+    }
+
+    /**
+     * Forward index rate at the start of the period plus the spread, within
+     * floor and cap.
+     */
+    private static double projectedRate(CashFlow cf, DiscountCurve projectionCurve, Terms terms) {
         LocalDate indexStart = cf.accrualStart();
         LocalDate indexEnd = indexStart.plusMonths(terms.indexMonths());
 
         // Euribor is a simple rate ACT/360 over its own tenor, whatever the bond day count is
         double forward = projectionCurve.getForwardRate(indexStart, indexEnd, DaycountBasis.ACT_360, Compounding.SIMPLE);
 
-        return withRate(cf, couponRate(forward, terms), terms, outstandingBalance);
+        return couponRate(forward, terms);
     }
 
     private static double couponRate(double indexRate, Terms terms) {
         double rate = indexRate + terms.spread();
-        return terms.floor() == null ? rate : Math.max(rate, terms.floor());
+        if (terms.floor() != null) {
+            rate = Math.max(rate, terms.floor());
+        }
+        return terms.cap() == null ? rate : Math.min(rate, terms.cap());
     }
 
     private static CashFlow withRate(CashFlow cf, double rate, Terms terms, double outstandingBalance) {

@@ -15,6 +15,7 @@ import org.softcaster.market_data.core.MarketDataManagerFactory;
 import org.softcaster.market_data.core.Node;
 import org.softcaster.market_data.core.enums.Market;
 import org.softcaster.market_data.services.BusinessInsider.BusinessInsider;
+import org.softcaster.market_data.services.DeutscheBorse.DeutscheBorseClient;
 import org.softcaster.market_data.services.Eurext.DeliverableBond;
 import org.softcaster.market_data.services.Eurext.EurexApiClient;
 import org.softcaster.market_data.services.Eurext.FutureContract;
@@ -51,8 +52,8 @@ public class MarketDataManagerTest implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        testEurext();
-        // testDeutscheBorse();
+        //testEurext();
+        testDeutscheBorse();
         // testBorsaItaliana();
         // testTwelvedata();
         // testCmeGroup();
@@ -115,7 +116,7 @@ public class MarketDataManagerTest implements CommandLineRunner {
             try {
                 List<FutureContract> chain = EurexApiClient.findFutures(/*"FBTP"*/"FEU3");
                 for (FutureContract fc : chain) {
-                    System.out.println(fc.isin() + "\t" + fc.contractId() + "\t" + fc.contract() + "\t" + fc.expirationDate() + "\t" +fc.settlementPrice());
+                    System.out.println(fc.isin() + "\t" + fc.contractId() + "\t" + fc.contract() + "\t" + fc.expirationDate() + "\t" + fc.settlementPrice());
                 }
             } catch (Exception ex) {
                 System.out.println("findSeries failed: " + ex.getMessage());
@@ -386,6 +387,12 @@ public class MarketDataManagerTest implements CommandLineRunner {
             Node node = mdm.getQuote("IT0001444378", Market.BONDS);
             if (node != null) {
                 System.out.println(node.data().bid() + "\t" + node.data().ask());
+            }
+            DeutscheBorseClient client = new DeutscheBorseClient();
+            try {
+                System.out.println(client.getToken());
+            } catch (Exception ex) {
+                System.getLogger(MarketDataManagerTest.class.getName()).log(System.Logger.Level.ERROR, (String) null, ex);
             }
         }
     }

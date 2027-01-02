@@ -55,6 +55,21 @@ public class AcDcBcyLinkDAO {
     }
 
     /**
+     * Curva di proiezione di un tasso variabile (swap e mutui): quella del
+     * contratto, poi quella del suo indice (es. EURIBOR_3M), poi PROJECTION di
+     * asset class e valuta. Vuoto se nessuna e' configurata.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> findProjectionCurveCode(FloatingRateTerms terms, Integer assetClass, Integer currency) {
+        Integer curveId = terms.getProjectionCurveId();
+        if (curveId == null && terms.getProjectionIndex() != null) {
+            curveId = terms.getProjectionIndex().getProjectionCurveId();
+        }
+        return curveId != null ? Optional.of(yieldCurveEntityDAO.getCodeFromId(curveId))
+                : findCurveCode(assetClass, currency, CurveRole.PROJECTION);
+    }
+
+    /**
      * Curva di un'anagrafica per ruolo: per un titolo prima la curva del suo
      * emittente nella valuta del titolo (issuer_curve_link: BTP ->
      * ITA_SPREADED), poi quella di asset class e valuta (ac_dc_bcy_link: XRB/EUR

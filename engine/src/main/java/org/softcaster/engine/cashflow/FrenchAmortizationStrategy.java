@@ -22,7 +22,8 @@ public class FrenchAmortizationStrategy implements AmortizationStrategy {
         double periodicRate = rate / (12.0 / getMonthsBetween(periods.get(0)));
 
         // Calcolo della Rata Costante (Formula Standard)
-        double constantPayment = totalAmount * (periodicRate / (1 - Math.pow(1 + periodicRate, -n)));
+        double constantPayment = periodicRate == 0. ? totalAmount / n
+                : totalAmount * (periodicRate / (1 - Math.pow(1 + periodicRate, -n)));
 
         double remainingBalance = totalAmount;
 

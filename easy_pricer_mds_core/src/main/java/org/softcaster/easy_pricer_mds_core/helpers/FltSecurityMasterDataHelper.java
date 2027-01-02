@@ -5,7 +5,6 @@
 package org.softcaster.easy_pricer_mds_core.helpers;
 
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
 import org.softcaster.core.data.Currency;
@@ -112,11 +111,12 @@ public class FltSecurityMasterDataHelper {
      */
     public MarketQuote currentFixing(FltSecurityMasterData fsmd, LocalDate date) {
         RefRateIndex index = index(fsmd);
-        return marketQuoteDAO.findQuotes(index.getMarketQuoteDefinition().getMarketQuoteDefinitionId()).stream()
-                .filter(q -> q.getPrice() != null && !q.getBusinessDate().isAfter(date))
-                .max(Comparator.comparing(MarketQuote::getBusinessDate))
-                .orElseThrow(() -> new IllegalArgumentException("No " + index.getCode() + " " + index.getTenor().getCode()
-                + " fixing up to " + date + " for " + fsmd.getCode() + ": load it or type the index rate"));
+        MarketQuote fixing = marketQuoteDAO.findLatestQuote(index.getMarketQuoteDefinition().getMarketQuoteDefinitionId(), date);
+        if (fixing == null) {
+            throw new IllegalArgumentException("No " + index.getCode() + " " + index.getTenor().getCode()
+                    + " fixing up to " + date + " for " + fsmd.getCode() + ": load it or type the index rate");
+        }
+        return fixing;
     }
 
     /**

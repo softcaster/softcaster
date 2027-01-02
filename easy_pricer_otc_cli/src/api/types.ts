@@ -99,6 +99,15 @@ export interface LoanDealRequest {
     creditSpread?: number | null;       // decimale continuo
 }
 
+/** Tasso corrente di un mutuo o di una gamba variabile dal fixing dell'indice (CurrentRateDto). */
+export interface CurrentRate {
+    annualRate: number;                 // punti percentuali
+    index: string;
+    indexFixing: number;                // decimale
+    fixingDate: string;
+    estimated: boolean;                 // nessun periodo fissato: ultimo fixing pubblicato
+}
+
 export interface LoanInstallment {
     number: number;
     startDate: string;
@@ -115,6 +124,7 @@ export interface LoanPricingResponse {
     code: string | null;
     valuationDate: string;
     discountSource: string;
+    projectionCurve: string | null;     // mutuo variabile: curva dell'indice
     principal: number;
     annualRate: number;
     installment: number;
@@ -353,7 +363,7 @@ export interface OtcOptionDealResponse {
 
 export interface IrsLegInput {
     rateType: string;                   // FIXED, FLOATING
-    rate?: number | null;               // gamba fissa, punti percentuali
+    rate?: number | null;               // punti percentuali; variabile: spread compreso, vuoto = dal fixing
     frequency: string;
     daycount: string;
     rollConvention: string;
@@ -362,12 +372,20 @@ export interface IrsLegInput {
     indexMonths?: number | null;        // scadenza dell'indice
     fixingLagDays?: number | null;
     projectionCurve?: string;           // vuota = curva di default
-    currentIndexFixing?: number | null; // decimale, senza spread
+}
+
+/** Tasso corrente delle gambe variabili (IrsCurrentRatesDto); null per una gamba fissa. */
+export interface IrsCurrentRates {
+    leg1: CurrentRate | null;
+    leg2: CurrentRate | null;
 }
 
 export interface IrsDealRequest {
     currency: string;
     notional: number | null;
+    amortization?: string;              // come nei mutui; IOL = nozionale costante
+    amortizationLeg?: string | null;    // LEG_1, LEG_2: gamba da cui dipende il piano
+    preAmortizationPeriods?: number | null;
     startDate?: string;                 // vuota = data operazione + spot lag
     maturityDate?: string;              // vuota = partenza + tenorMonths
     tenorMonths?: number | null;
@@ -405,6 +423,9 @@ export interface IrsDto {
     assetClass: string;
     currency: string;
     notional: number;
+    amortization: string;
+    amortizationLeg: string | null;
+    preAmortizationPeriods: number;
     startDate: string;
     maturityDate: string;
     spotLag: number;
@@ -417,6 +438,7 @@ export interface IrsFlow {
     endDate: string;
     paymentDate: string;
     status: string;
+    notional: number;
     rate: number;                       // punti percentuali, spread compreso
     interest: number;
     discountFactor: number;
@@ -455,6 +477,7 @@ export interface IrsCashFlow {
     startDate: string;
     endDate: string;
     paymentDate: string;
+    notional: number;
     interest: number;
     status: string;
 }
@@ -472,4 +495,76 @@ export interface RefRateIndexDto {
     code: string;
     description: string | null;
     tenor: string | null;             // 3M, 6M ...
+}
+
+// ---------------------------------------------------------------------------
+// Gruppi di copertura
+// ---------------------------------------------------------------------------
+
+/** Contratto coperto; share in punti percentuali (null = 100). */
+export interface HedgeGroupItem {
+    code: string;
+    share: number | null;
+}
+
+export interface HedgeGroupRequest {
+    description?: string;
+    swapCode: string;
+    startDate?: string;
+    items: HedgeGroupItem[];
+}
+
+/** Swap che replica i contratti scelti, da controllare e registrare (HedgeProposalDto). */
+export interface HedgeProposal {
+    swap: IrsDealRequest;
+    notes: string[];
+}
+
+export interface HedgeGroupDto {
+    hedgeGroupId: number;
+    code: string;
+    description: string;
+    swapCode: string;
+    startDate: string;
+    endDate: string | null;             // null = attivo
+    items: HedgeGroupItem[];
+}
+
+export interface HedgeContractPricing {
+    code: string;
+    description: string;
+    rateType: string;                   // FIXED, FLOATING, SWAP
+    principal: number;                  // con il segno della posizione
+    share: number;
+    value: number;
+    dv01: number;
+}
+
+export interface HedgeFlow {
+    paymentDate: string;
+    principal: number;
+    interest: number;
+    swap: number;
+    total: number;
+}
+
+export interface HedgeGroupPricingResponse {
+    valuationDate: string;
+    currency: string;
+    contracts: HedgeContractPricing[];
+    swap: HedgeContractPricing;
+    valueBefore: number;
+    valueAfter: number;
+    dv01Before: number;
+    dv01After: number;
+    floatingBefore: number;
+    floatingAfter: number;
+    neutralNotional: number | null;     // > 0 in acquisto, < 0 in vendita
+    swapNotional: number;
+    uncoveredPrincipal: number;         // differenza massima fra contratti e swap nel tempo
+    uncoveredDate: string | null;
+    marginNextYear: number;
+    marginToMaturity: number;
+    flows: HedgeFlow[];
+    warnings: string[];
 }

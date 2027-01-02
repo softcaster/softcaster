@@ -1,6 +1,7 @@
 package org.softcaster.easy_pricer_mds_core.calc;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -8,13 +9,14 @@ import org.softcaster.core.data.AcDcBcyLinkDAO;
 import org.softcaster.core.data.CashFlowItem;
 import org.softcaster.core.data.FloatingRateTerms;
 import org.softcaster.core.data.IrsMasterData;
-import org.softcaster.core.data.YieldCurveEntityDAO;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
 import org.softcaster.easy_pricer_mds_core.dto.IrsPricingResponse;
 import org.softcaster.engine.analytics.SwapPricer;
 import org.softcaster.engine.cashflow.CashFlow;
 import org.softcaster.engine.cashflow.ForwardScheduleGenerator;
 import org.softcaster.engine.cashflow.HolidayCalendar;
+import org.softcaster.engine.cashflow.LoanScheduleBuilder;
+import org.softcaster.engine.cashflow.NotionalPlan;
 import org.softcaster.engine.cashflow.PaymentPeriod;
 import org.softcaster.engine.curve.DiscountCurve;
 import org.softcaster.engine.curve.FloatingCouponProjector;
@@ -46,6 +48,10 @@ import org.softcaster.engine.enums.TypeOfInterest;
  * lasciata all'utente): si fissa una volta sola, all'inizio del periodo, e il
  * tasso vale per tutto il periodo, senza capitalizzazione.
  *
+ * Nozionale: costante oppure secondo un piano di ammortamento, gli stessi dei
+ * mutui (LoanScheduleBuilder), calcolato su una gamba; l'altra lo segue. Un
+ * piano francese su una gamba variabile si ricalcola a ogni fixing.
+ *
  * Fuori perimetro: floor e cap, periodi spezzati (errore esplicito), indici
  * overnight.
  *
@@ -54,15 +60,13 @@ import org.softcaster.engine.enums.TypeOfInterest;
 public class IrsCalculator {
 
     private final AcDcBcyLinkDAO acDcBcyLinkDAO;
-    private final YieldCurveEntityDAO yieldCurveEntityDAO;
     private final MarketDataService marketDataService;
     private final SwapPricer swapPricer;
     private final ForwardScheduleGenerator scheduleGenerator = new ForwardScheduleGenerator();
+    private final LoanScheduleBuilder loanScheduleBuilder = new LoanScheduleBuilder();
 
-    public IrsCalculator(AcDcBcyLinkDAO acDcBcyLinkDAO, YieldCurveEntityDAO yieldCurveEntityDAO,
-            MarketDataService marketDataService, SwapPricer swapPricer) {
+    public IrsCalculator(AcDcBcyLinkDAO acDcBcyLinkDAO, MarketDataService marketDataService, SwapPricer swapPricer) {
         this.acDcBcyLinkDAO = Objects.requireNonNull(acDcBcyLinkDAO);
-        this.yieldCurveEntityDAO = Objects.requireNonNull(yieldCurveEntityDAO);
         this.marketDataService = Objects.requireNonNull(marketDataService);
         this.swapPricer = Objects.requireNonNull(swapPricer);
     }
@@ -79,15 +83,20 @@ public class IrsCalculator {
      */
     public List<CashFlowItem> generateCashFlows(IrsMasterData irs, HolidayCalendar calendar) {
         List<CashFlowItem> items = new ArrayList<>();
+        List<CashFlow> plan = irs.isAmortizing() ? notionalPlan(irs, calendar) : null;
         for (LegType leg : LegType.values()) {
             for (PaymentPeriod p : periods(irs, leg, calendar)) {
+                if (plan != null) {
+                    checkPeriod(irs, leg, p, plan);
+                }
                 CashFlowItem item = new CashFlowItem();
                 item.setLegType(leg);
                 item.setStartDate(java.sql.Date.valueOf(p.accrualStart()));
                 item.setEndDate(java.sql.Date.valueOf(p.accrualEnd()));
                 item.setPaymentDate(java.sql.Date.valueOf(p.paymentDate()));
                 item.setAmount(0.);                          // il nozionale non si scambia
-                item.setInterest(irs.getNotional() * irs.interestRate(leg) / 100. * p.yearFraction());
+                item.setNotional(plan == null ? null : NotionalPlan.notionalAt(plan, p.accrualStart()));
+                item.setInterest(irs.notional(item) * irs.interestRate(leg) / 100. * p.yearFraction());
                 item.setCashFlowStatus(irs.isFloating(leg) ? CashFlowStatus.ESTIMATED : CashFlowStatus.RECORDED);
                 items.add(item);
             }
@@ -95,21 +104,108 @@ public class IrsCalculator {
         return items;
     }
 
-    private List<PaymentPeriod> periods(IrsMasterData irs, LegType leg, HolidayCalendar calendar) {
+    /**
+     * Nozionale di ogni periodo della gamba del piano, al suo tasso attuale.
+     */
+    private List<CashFlow> notionalPlan(IrsMasterData irs, HolidayCalendar calendar) {
+        LegType leg = irs.getAmortizationLeg();
+        return NotionalPlan.fromLoan(loanScheduleBuilder.cashFlows(irs.getNotional(), irs.interestRate(leg) / 100.,
+                irs.getAmortizationSchedule(), periods(irs, leg, calendar), irs.frequency(leg),
+                irs.getPreAmortizationPeriods(), irs.daycount(leg)));
+    }
+
+    /**
+     * Dentro un periodo il nozionale non puo' cambiare.
+     */
+    private static void checkPeriod(IrsMasterData irs, LegType leg, PaymentPeriod p, List<CashFlow> plan) {
+        double notional = NotionalPlan.notionalAt(plan, p.accrualStart());
+        boolean changes = plan.stream().anyMatch(cf -> cf.accrualStart().isAfter(p.accrualStart())
+                && cf.accrualStart().isBefore(p.accrualEnd()) && cf.outstandingBalance() != notional);
+        if (changes) {
+            throw new IllegalArgumentException(leg.getDescription() + ": the notional changes during the period " + p.accrualStart()
+                    + " - " + p.accrualEnd() + ", its payment dates must include those of " + irs.getAmortizationLeg().getDescription());
+        }
+    }
+
+    /**
+     * Applica il tasso fissato a un flusso di una gamba variabile: interesse suo
+     * e delle stime successive, tasso della gamba e, se il piano del nozionale
+     * dipende da quel tasso, nozionali successivi delle due gambe. Lo stato lo
+     * cambia chi chiama.
+     *
+     * @param rate indice + spread, in decimale
+     */
+    public static void applyRate(IrsMasterData irs, CashFlowItem fixed, double rate) {
+        LegType leg = fixed.getLegType();
+        List<CashFlowItem> items = irs.cashFlows(leg);
+        int k = items.indexOf(fixed);
+        if (irs.replannedLeg() == leg) {
+            List<CashFlow> plan = NotionalPlan.replan(toFlows(irs, items), k, rate);
+            setNotionals(items, plan);
+            List<CashFlowItem> others = irs.cashFlows(leg == LegType.LEG_1 ? LegType.LEG_2 : LegType.LEG_1);
+            setNotionals(others, NotionalPlan.follow(toFlows(irs, others), plan));
+        }
+        for (int j = k; j < items.size(); j++) {
+            CashFlowItem item = items.get(j);
+            if (j == k || item.getCashFlowStatus() == CashFlowStatus.ESTIMATED) {
+                item.setInterest(irs.notional(item) * rate * irs.daycount(leg).calculate(item.getStartDate().toLocalDate(),
+                        item.getEnddate().toLocalDate(), irs.frequency(leg)));
+            }
+        }
+        if (leg == LegType.LEG_1) {
+            irs.setInterestRate(rate * 100.);
+        } else {
+            irs.setInterestRateLeg2(rate * 100.);
+        }
+    }
+
+    private static void setNotionals(List<CashFlowItem> items, List<CashFlow> flows) {
+        for (int j = 0; j < items.size(); j++) {
+            items.get(j).setNotional(flows.get(j).outstandingBalance());
+            items.get(j).setInterest(flows.get(j).interest());
+        }
+    }
+
+    /**
+     * Flussi di una gamba per il pricer: outstandingBalance = nozionale del
+     * periodo.
+     */
+    private static List<CashFlow> toFlows(IrsMasterData irs, List<CashFlowItem> items) {
+        return items.stream().map(i -> new CashFlow(i.getStartDate().toLocalDate(), i.getEnddate().toLocalDate(),
+                i.getPaymentDate().toLocalDate(), 0., i.getInterest(), irs.notional(i), i.getCashFlowStatus())).toList();
+    }
+
+    /**
+     * Periodi di una gamba, che non dipendono dal tasso. Date contate dalla
+     * decorrenza; se cosi' non si arriva alla scadenza, a ritroso dalla scadenza
+     * (30/06 - 31/12: rate di fine mese, decorrenza in un mese di 30 giorni).
+     */
+    public List<PaymentPeriod> periods(IrsMasterData irs, LegType leg, HolidayCalendar calendar) {
         LocalDate start = irs.getIssueDate().toLocalDate();
         LocalDate maturity = irs.getMaturityDate().toLocalDate();
         Frequency frequency = irs.frequency(leg);
         validateLeg(irs, leg);
-        List<PaymentPeriod> periods = scheduleGenerator.generate(start, maturity, frequency,
-                BusinessDayConvention.fromId(irs.rollConvention(leg).getId()), irs.daycount(leg), calendar);
-        if (periods.isEmpty()) {
+        if (!maturity.isAfter(start)) {
             throw new IllegalArgumentException("Maturity " + maturity + " is not after the start " + start);
         }
-        if (!start.plusMonths((long) months(frequency) * periods.size()).equals(maturity)) {
+        BusinessDayConvention convention = BusinessDayConvention.fromId(irs.rollConvention(leg).getId());
+        List<PaymentPeriod> periods = scheduleGenerator.generate(start, maturity, frequency, convention, irs.daycount(leg), calendar);
+        if (start.plusMonths((long) months(frequency) * periods.size()).equals(maturity)) {
+            return periods;
+        }
+        int step = months(frequency);
+        long count = Math.round(ChronoUnit.DAYS.between(start, maturity) / (365.25 / 12) / step);
+        if (count < 1 || !maturity.minusMonths(step * count).equals(start)) {
             throw new IllegalArgumentException(leg.getDescription() + ": " + start + " - " + maturity
                     + " is not a whole number of " + frequency.getDescription().toLowerCase() + " periods");
         }
-        return periods;
+        List<PaymentPeriod> backward = new ArrayList<>();
+        for (long k = count; k > 0; k--) {
+            LocalDate from = maturity.minusMonths(step * k);
+            LocalDate to = maturity.minusMonths(step * (k - 1));
+            backward.add(new PaymentPeriod(from, to, convention.adjust(to, calendar), irs.daycount(leg).calculate(from, to, frequency)));
+        }
+        return backward;
     }
 
     private static void validateLeg(IrsMasterData irs, LegType leg) {
@@ -198,8 +294,8 @@ public class IrsCalculator {
             CashFlowDetail detail = r.details().get(k);
             double yearFraction = irs.daycount(leg).calculate(cf.accrualStart(), cf.accrualEnd(), irs.frequency(leg));
             response.flows.add(new IrsPricingResponse.Flow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(),
-                    cf.cashFlowStatus().getCode(), 100. * cf.interest() / (irs.getNotional() * yearFraction), cf.interest(),
-                    detail.discountFactor(), detail.presentValue()));
+                    cf.cashFlowStatus().getCode(), cf.outstandingBalance(),
+                    100. * cf.interest() / (cf.outstandingBalance() * yearFraction), cf.interest(), detail.discountFactor(), detail.presentValue()));
         }
         return response;
     }
@@ -239,25 +335,26 @@ public class IrsCalculator {
         if (!blank(requested)) {
             return requested;
         }
-        FloatingRateTerms terms = irs.floatingTerms(leg);
-        Integer curveId = terms.getProjectionCurveId();
-        if (curveId == null && terms.getProjectionIndex() != null) {
-            curveId = terms.getProjectionIndex().getProjectionCurveId();
-        }
-        return curveId != null ? yieldCurveEntityDAO.getCodeFromId(curveId) : linkedCurveCode(irs, CurveRole.PROJECTION);
+        return acDcBcyLinkDAO.findProjectionCurveCode(irs.floatingTerms(leg), irs.getAssetClass().getIdAssetClass(),
+                irs.getCurrency().getIdCurrency()).orElseThrow(() -> missingCurve(irs, CurveRole.PROJECTION));
     }
 
     private String linkedCurveCode(IrsMasterData irs, CurveRole role) {
         return acDcBcyLinkDAO.findCurveCode(irs.getAssetClass().getIdAssetClass(), irs.getCurrency().getIdCurrency(), role)
-                .orElseThrow(() -> new IllegalArgumentException("No " + role + " curve given or configured for "
-                + irs.getAssetClass().getCode() + "/" + irs.getCurrency().getIsoCode()));
+                .orElseThrow(() -> missingCurve(irs, role));
+    }
+
+    private static IllegalArgumentException missingCurve(IrsMasterData irs, CurveRole role) {
+        return new IllegalArgumentException("No " + role + " curve given or configured for "
+                + irs.getAssetClass().getCode() + "/" + irs.getCurrency().getIsoCode());
     }
 
     private SwapInput swapInput(IrsMasterData irs, LocalDate valuationDate, CurveCodes codes) {
         return new SwapInput(irs.getCode(), valuationDate,
                 legInput(irs, LegType.LEG_1, codes.projectionLeg1(), valuationDate),
                 legInput(irs, LegType.LEG_2, codes.projectionLeg2(), valuationDate),
-                checkDate(codes.discount(), marketDataService.getDiscountCurve(codes.discount()), valuationDate));
+                checkDate(codes.discount(), marketDataService.getDiscountCurve(codes.discount()), valuationDate),
+                irs.replannedLeg());
     }
 
     private SwapLegInput legInput(IrsMasterData irs, LegType leg, String projectionCurveCode, LocalDate valuationDate) {
@@ -266,15 +363,15 @@ public class IrsCalculator {
         if (items.isEmpty()) {
             throw new IllegalArgumentException("Swap " + irs.getCode() + " has no cash flows on " + leg.getDescription());
         }
-        CashFlowSchedule schedule = new CashFlowSchedule(Utils.convertCashFlow(items), irs.daycount(leg), irs.frequency(leg),
+        CashFlowSchedule schedule = new CashFlowSchedule(toFlows(irs, items), irs.daycount(leg), irs.frequency(leg),
                 Compounding.SIMPLE);
         if (!irs.isFloating(leg)) {
-            return SwapLegInput.fixed(irs.getNotional(), schedule, irs.interestRate(leg) / 100.);
+            return SwapLegInput.fixed(schedule, irs.interestRate(leg) / 100.);
         }
         FloatingRateTerms terms = irs.floatingTerms(leg);
         // curva senza spread di credito: serve solo a leggere i tassi a termine dell'indice
         DiscountCurve projection = checkDate(projectionCurveCode, marketDataService.getYieldCurve(projectionCurveCode), valuationDate);
-        return SwapLegInput.floating(irs.getNotional(), schedule,
+        return SwapLegInput.floating(schedule,
                 new FloatingCouponProjector.Terms(terms.getSpread(), null, terms.indexMonths(),
                         terms.getFixingLagDays() == null ? 0 : terms.getFixingLagDays(), irs.daycount(leg), irs.frequency(leg)),
                 projection);

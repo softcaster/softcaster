@@ -2,8 +2,10 @@ package org.softcaster.easy_pricer_srv.controller;
 
 import java.util.List;
 import java.util.NoSuchElementException;
+import org.softcaster.easy_pricer_mds_core.MarketDataNotFoundException;
 import org.softcaster.easy_pricer_mds_core.dto.LoanPricingResponse;
 import org.softcaster.easy_pricer_srv.dto.LoanCashFlowDto;
+import org.softcaster.easy_pricer_srv.dto.CurrentRateDto;
 import org.softcaster.easy_pricer_srv.dto.LoanDealRequest;
 import org.softcaster.easy_pricer_srv.dto.LoanDto;
 import org.softcaster.easy_pricer_srv.services.LoanDealService;
@@ -34,6 +36,18 @@ public class LoanRestController {
     @PostMapping(value = "/otc/loan/price", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<LoanPricingResponse> price(@RequestBody LoanDealRequest request) {
         return ResponseEntity.ok(service.price(request));
+    }
+
+    /**
+     * Tasso corrente di un mutuo variabile dal fixing dell'indice, quello usato
+     * quando la richiesta non indica annualRate.
+     *
+     * @param request
+     * @return
+     */
+    @PostMapping(value = "/otc/loan/current-rate", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<CurrentRateDto> currentRate(@RequestBody LoanDealRequest request) {
+        return ResponseEntity.ok(service.currentRate(request));
     }
 
     @PostMapping(value = "/otc/loan/deal", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -93,7 +107,8 @@ public class LoanRestController {
         return new ResponseEntity<>(CommonData.getJsonError(message(ex)), HttpStatus.NOT_FOUND);
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class, ArithmeticException.class})
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class, ArithmeticException.class,
+        MarketDataNotFoundException.class})
     public ResponseEntity<String> badRequest(RuntimeException ex) {
         return new ResponseEntity<>(CommonData.getJsonError(message(ex)), HttpStatus.BAD_REQUEST);
     }

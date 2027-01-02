@@ -630,8 +630,16 @@ CREATE TABLE public.cash_flow_item (
     amount numeric(28,10) NOT NULL,
     cash_flow_status integer DEFAULT 2 NOT NULL,
     leg_type integer DEFAULT 1 NOT NULL,
-    payment_date date NOT NULL
+    payment_date date NOT NULL,
+    notional numeric(28,10)
 );
+
+
+--
+-- Name: COLUMN cash_flow_item.notional; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.cash_flow_item.notional IS 'Swap con nozionale che si ammortizza: nozionale del periodo; vuoto = quello del contratto';
 
 
 --
@@ -1574,6 +1582,59 @@ CREATE TABLE public.guarantee_type (
 
 
 --
+-- Name: hedge_group; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.hedge_group (
+    hedge_group_id integer NOT NULL,
+    code character varying(25) NOT NULL,
+    description character varying(255) NOT NULL,
+    hedging_swap integer NOT NULL,
+    start_date date NOT NULL,
+    end_date date,
+    CONSTRAINT ck_hedge_group_dates CHECK (((end_date IS NULL) OR (end_date >= start_date)))
+);
+
+
+--
+-- Name: TABLE hedge_group; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON TABLE public.hedge_group IS 'Gruppo di copertura (informativo): uno swap e i contratti coperti. end_date vuota = attivo';
+
+
+--
+-- Name: hedge_group_item; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.hedge_group_item (
+    hedge_group integer NOT NULL,
+    master_data integer NOT NULL,
+    hedged_share numeric(28,10) NOT NULL,
+    CONSTRAINT ck_hedge_group_item_share CHECK (((hedged_share > (0)::numeric) AND (hedged_share <= (100)::numeric)))
+);
+
+
+--
+-- Name: COLUMN hedge_group_item.hedged_share; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.hedge_group_item.hedged_share IS 'Quota coperta del contratto, punti percentuali';
+
+
+--
+-- Name: hedge_group_s; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.hedge_group_s
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
 -- Name: holiday; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1719,11 +1780,21 @@ CREATE TABLE public.irs_master_data (
     coupon_pm_leg2 integer,
     fixing_lag_days_leg2 integer,
     fixing_day_type_leg2 integer,
+    amortization_leg integer,
+    pre_amortization_periods integer DEFAULT 0 NOT NULL,
     CONSTRAINT ck_irs_floating_leg2 CHECK (((type_of_interest_leg2 <> 2) OR (num_nulls(spread_leg2, projection_index_leg2, fixing_lag_days_leg2) = 0))),
     CONSTRAINT ck_irs_floor_cap CHECK (((floor IS NULL) OR (cap IS NULL) OR (floor <= cap))),
     CONSTRAINT ck_irs_floor_cap_leg2 CHECK (((floor_leg2 IS NULL) OR (cap_leg2 IS NULL) OR (floor_leg2 <= cap_leg2))),
-    CONSTRAINT ck_irs_notional CHECK ((notional > (0)::numeric))
+    CONSTRAINT ck_irs_notional CHECK ((notional > (0)::numeric)),
+    CONSTRAINT ck_irs_pre_amortization CHECK ((pre_amortization_periods >= 0))
 );
+
+
+--
+-- Name: COLUMN irs_master_data.amortization_leg; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.irs_master_data.amortization_leg IS 'Gamba (frequenza e tasso) su cui si calcola il piano del nozionale; vuota = nozionale costante';
 
 
 --
@@ -3954,6 +4025,22 @@ ALTER TABLE ONLY public.guarantee_type
 
 
 --
+-- Name: hedge_group pk_hedge_group; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group
+    ADD CONSTRAINT pk_hedge_group PRIMARY KEY (hedge_group_id);
+
+
+--
+-- Name: hedge_group_item pk_hedge_group_item; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group_item
+    ADD CONSTRAINT pk_hedge_group_item PRIMARY KEY (hedge_group, master_data);
+
+
+--
 -- Name: index_future_master_data pk_index_future_master_data; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4623,6 +4710,14 @@ ALTER TABLE ONLY public.granular_curve_point
 
 ALTER TABLE ONLY public.guarantee_type
     ADD CONSTRAINT uq_guarantee_type_code UNIQUE (code);
+
+
+--
+-- Name: hedge_group uq_hedge_group_code; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group
+    ADD CONSTRAINT uq_hedge_group_code UNIQUE (code);
 
 
 --
@@ -5350,6 +5445,13 @@ CREATE UNIQUE INDEX idx_yield_curve_item_ric ON public.yield_curve_item USING bt
 
 
 --
+-- Name: ix_hedge_group_item_loan; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_hedge_group_item_loan ON public.hedge_group_item USING btree (master_data);
+
+
+--
 -- Name: ix_otc_cmd_option_master_data_underlying; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5403,6 +5505,13 @@ CREATE UNIQUE INDEX uq_eod_run_completed ON public.eod_run USING btree (business
 --
 
 CREATE UNIQUE INDEX uq_eod_run_running ON public.eod_run USING btree (status) WHERE (status = 1);
+
+
+--
+-- Name: uq_hedge_group_active_swap; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_hedge_group_active_swap ON public.hedge_group USING btree (hedging_swap) WHERE (end_date IS NULL);
 
 
 --
@@ -6240,6 +6349,30 @@ ALTER TABLE ONLY public.granular_curve_definition
 
 
 --
+-- Name: hedge_group_item fk_hedge_group_item_group; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group_item
+    ADD CONSTRAINT fk_hedge_group_item_group FOREIGN KEY (hedge_group) REFERENCES public.hedge_group(hedge_group_id) ON DELETE CASCADE;
+
+
+--
+-- Name: hedge_group_item fk_hedge_group_item_loan; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group_item
+    ADD CONSTRAINT fk_hedge_group_item_loan FOREIGN KEY (master_data) REFERENCES public.loan_master_data(id_master_data);
+
+
+--
+-- Name: hedge_group fk_hedge_group_swap; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.hedge_group
+    ADD CONSTRAINT fk_hedge_group_swap FOREIGN KEY (hedging_swap) REFERENCES public.irs_master_data(id_master_data);
+
+
+--
 -- Name: index_future_master_data fk_index_future_master_data_parent; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6285,6 +6418,14 @@ ALTER TABLE ONLY public.index_master_data
 
 ALTER TABLE ONLY public.official_instrument_quote
     ADD CONSTRAINT fk_instrument_quote FOREIGN KEY (instrument_quote) REFERENCES public.instrument_quote(id_instrument_quote);
+
+
+--
+-- Name: irs_master_data fk_irs_amortization_leg; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.irs_master_data
+    ADD CONSTRAINT fk_irs_amortization_leg FOREIGN KEY (amortization_leg) REFERENCES public.leg_type(leg_type_id);
 
 
 --

@@ -3,6 +3,7 @@ package org.softcaster.core.data;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,15 +40,25 @@ public class LoanMasterDataDAO extends AbstractMasterDataDAO<LoanMasterData, Loa
         }
         LoanMasterData lmd = repository.findByCodeWithCashFlows(code)
                 .orElseThrow(() -> new NoSuchElementException("Loan not found: " + code));
-        lmd.getFees().size();
-        return lmd;
+        return initialize(lmd);
     }
 
     @Transactional(readOnly = true)
     public LoanMasterData getById(Integer id) {
         LoanMasterData lmd = repository.findByIdWithCashFlows(id)
                 .orElseThrow(() -> new NoSuchElementException("Loan not found: " + id));
+        return initialize(lmd);
+    }
+
+    /**
+     * Spese e, per il variabile, indice: servono a valutare il mutuo anche
+     * fuori transazione.
+     */
+    private static LoanMasterData initialize(LoanMasterData lmd) {
         lmd.getFees().size();
+        if (Hibernate.unproxy(lmd) instanceof FltLoanMasterData flt) {
+            Hibernate.initialize(flt.getFloatingTerms().getProjectionIndex());
+        }
         return lmd;
     }
 

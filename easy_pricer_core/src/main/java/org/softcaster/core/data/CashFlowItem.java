@@ -55,6 +55,11 @@ public class CashFlowItem implements Serializable {
     @Column(name = "amount")
     private Double amount;
 
+    // swap con nozionale che si ammortizza: nozionale del periodo; null = quello del contratto
+    @JdbcTypeCode(Types.NUMERIC)
+    @Column(name = "notional")
+    private Double notional;
+
     @Convert(converter = CashFlowStatusConverter.class)
     @Column(name = "cash_flow_status")
     private CashFlowStatus cashFlowStatus;
@@ -118,6 +123,14 @@ public class CashFlowItem implements Serializable {
 
     public void setAmount(Double amount) {
         this.amount = amount;
+    }
+
+    public Double getNotional() {
+        return notional;
+    }
+
+    public void setNotional(Double notional) {
+        this.notional = notional;
     }
 
     @Override

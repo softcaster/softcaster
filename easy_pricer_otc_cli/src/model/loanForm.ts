@@ -8,6 +8,7 @@ export interface LoanFormState {
     rateType: string;
     currency: string;
     principalAmount: number | null;
+    /** variabile: null = calcolato dal server, fixing dell'indice + spread */
     annualRate: number | null;
     disbursementDate: Date | null;
     firstPaymentDate: Date | null;
@@ -37,7 +38,7 @@ export const newLoanForm = (rateType = 'FIXED'): LoanFormState => {
         rateType,
         currency: 'EUR',
         principalAmount: 200000,
-        annualRate: 3.2,
+        annualRate: rateType === 'FLOATING' ? null : 3.2,
         disbursementDate: today,
         firstPaymentDate: null,
         maturityDate: new Date(today.getFullYear() + 20, today.getMonth(), today.getDate()),

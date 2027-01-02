@@ -17,6 +17,9 @@ public record IrsDto(
         String assetClass,
         String currency,
         double notional,
+        String amortization,
+        String amortizationLeg,
+        int preAmortizationPeriods,
         LocalDate startDate,
         LocalDate maturityDate,
         int spotLag,
@@ -38,7 +41,9 @@ public record IrsDto(
      */
     public static IrsDto of(IrsMasterData irs, Function<Integer, String> curveCode) {
         return new IrsDto(irs.getIdMasterData(), irs.getCode(), irs.getDescription(), irs.getAssetClass().getCode(),
-                irs.getCurrency().getIsoCode(), irs.getNotional(), irs.getIssueDate().toLocalDate(),
+                irs.getCurrency().getIsoCode(), irs.getNotional(), irs.getAmortizationSchedule().getCode(),
+                irs.getAmortizationLeg() == null ? null : irs.getAmortizationLeg().getCode(), irs.getPreAmortizationPeriods(),
+                irs.getIssueDate().toLocalDate(),
                 irs.getMaturityDate().toLocalDate(), irs.getBusinessDays(), leg(irs, LegType.LEG_1, curveCode),
                 leg(irs, LegType.LEG_2, curveCode));
     }

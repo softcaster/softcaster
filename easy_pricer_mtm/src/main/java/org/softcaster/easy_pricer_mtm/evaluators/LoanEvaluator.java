@@ -105,8 +105,8 @@ public abstract class LoanEvaluator extends AbstractEvaluator implements IPositi
     }
 
     /**
-     * Mutuo a tasso variabile: al tasso corrente su tutte le rate, finche' la
-     * proiezione sulla curva dell'indice non c'e'.
+     * Mutuo a tasso variabile: rate non ancora fissate proiettate sulla curva
+     * dell'indice (LoanCalculator).
      */
     @Component("FRM")
     public static class FloatingRateLoan extends LoanEvaluator {

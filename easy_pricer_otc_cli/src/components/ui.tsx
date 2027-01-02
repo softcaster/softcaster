@@ -5,9 +5,17 @@ import { TabPanel, TabView } from 'primereact/tabview';
 import type { Option } from '../api/types';
 
 /** Etichetta sopra il campo (stile di easy_pricer_cli), su una colonna della griglia PrimeFlex. */
-export const Field = ({ label, children, col = 3, hint }: { label: string; children: ReactNode; col?: number; hint?: string }) => (
+export const Field = ({ label, children, col = 3, hint, note }: {
+    label: string;
+    children: ReactNode;
+    col?: number;
+    hint?: string;
+    /** riga sotto l'etichetta, es. il dato usato dal server */
+    note?: ReactNode;
+}) => (
     <div className={`col-12 md:col-${col}`}>
         <label className="block mb-2 font-bold text-sm" title={hint}>{label}{hint ? ' ⓘ' : ''}</label>
+        {note && <div className="text-xs mb-2">{note}</div>}
         {children}
     </div>
 );
@@ -28,7 +36,7 @@ export const Section = ({ title, children }: { title: string; children: ReactNod
  * Campo numerico come in easy_pricer_cli: allineato a destra, punto
  * decimale, numero fisso di decimali.
  */
-export const NumberInput = ({ value, onChange, digits = 2, maxDigits, suffix, disabled, min, grouping = true }: {
+export const NumberInput = ({ value, onChange, digits = 2, maxDigits, suffix, disabled, min, grouping = true, placeholder }: {
     value: number | null | undefined;
     onChange: (v: number | null) => void;
     digits?: number;
@@ -37,8 +45,9 @@ export const NumberInput = ({ value, onChange, digits = 2, maxDigits, suffix, di
     disabled?: boolean;
     min?: number;
     grouping?: boolean;
+    placeholder?: string;
 }) => (
-    <InputNumber value={value ?? null} onValueChange={(e) => onChange(e.value ?? null)} disabled={disabled} min={min}
+    <InputNumber value={value ?? null} placeholder={placeholder} onValueChange={(e) => onChange(e.value ?? null)} disabled={disabled} min={min}
         mode="decimal" locale="en-US" minFractionDigits={digits} maxFractionDigits={Math.max(digits, maxDigits ?? digits)}
         useGrouping={grouping} suffix={suffix} inputStyle={{ textAlign: 'right' }} className="w-full" />
 );

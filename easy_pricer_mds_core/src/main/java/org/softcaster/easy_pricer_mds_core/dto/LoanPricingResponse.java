@@ -13,6 +13,7 @@ public class LoanPricingResponse implements Serializable {
     public String code;
     public LocalDate valuationDate;
     public String discountSource;
+    public String projectionCurve;     // tasso variabile: curva su cui si stimano le rate da fissare, null per il fisso
 
     public double principal;
     public double annualRate;          // TAN, punti percentuali
@@ -22,7 +23,7 @@ public class LoanPricingResponse implements Serializable {
     public LocalDate nextPaymentDate;
     public double nextPaymentAmount;
 
-    public double fairValue;           // valore attuale delle rate future
+    public double fairValue;           // valore attuale delle rate future (da fissare: proiettate)
     public double fairValuePercent;    // in % del debito residuo
     public double yield;               // tasso interno delle rate future al fair value
     public double modifiedDuration;
@@ -33,7 +34,7 @@ public class LoanPricingResponse implements Serializable {
     public double totalInterest;
     public double totalFees;
 
-    public List<Installment> schedule;
+    public List<Installment> schedule; // piano del contratto, al tasso corrente
 
     /**
      * Una rata del piano.

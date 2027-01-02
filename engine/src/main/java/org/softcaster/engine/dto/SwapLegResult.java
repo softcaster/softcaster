@@ -12,7 +12,7 @@ import org.softcaster.engine.cashflow.CashFlow;
  *                        (nozionale x frazione d'anno x fattore di sconto)
  * @param parValue        tasso (gamba fissa) o spread (gamba variabile) in
  *                        decimale che, applicato a tutti i flussi futuri della
- *                        gamba, azzera il valore dello swap; NaN se la gamba
+ *                        gamba a parita' di nozionali, azzera il valore dello swap; NaN se la gamba
  *                        non ha piu' flussi
  * @param projectionDv01  variazione del valore dello swap per +1 punto base
  *                        della sola curva di proiezione della gamba, con segno

@@ -5,8 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import org.hibernate.Hibernate;
 import org.softcaster.core.data.AcDcBcyLinkDAO;
 import org.softcaster.core.data.CashFlowItem;
+import org.softcaster.core.data.FloatingRateTerms;
+import org.softcaster.core.data.FltLoanMasterData;
 import org.softcaster.core.data.LoanMasterData;
 import org.softcaster.easy_pricer_mds_core.MarketDataService;
 import org.softcaster.easy_pricer_mds_core.dto.LoanPricingResponse;
@@ -17,9 +20,11 @@ import org.softcaster.engine.cashflow.HolidayCalendar;
 import org.softcaster.engine.cashflow.LoanScheduleBuilder;
 import org.softcaster.engine.cashflow.PaymentPeriod;
 import org.softcaster.engine.curve.DiscountCurve;
+import org.softcaster.engine.curve.FloatingCouponProjector;
 import org.softcaster.engine.dto.CashFlowSchedule;
 import org.softcaster.engine.dto.LoanInput;
 import org.softcaster.engine.dto.LoanResult;
+import org.softcaster.engine.enums.AmortizationSchedule;
 import org.softcaster.engine.enums.BusinessDayConvention;
 import org.softcaster.engine.enums.CashFlowStatus;
 import org.softcaster.engine.enums.CurveRole;
@@ -29,9 +34,11 @@ import org.softcaster.engine.enums.RollConvention;
  * Mutui: piano delle rate dall'anagrafica (LoanScheduleBuilder) e input di
  * LoanPricer con i dati di mercato.
  *
- * Tasso: interest_rate dell'anagrafica (punti percentuali). Per i mutui a
- * tasso variabile e' il tasso corrente applicato a tutte le rate future
- * (proiezione LAST_COUPON); la proiezione sulla curva dell'indice e' da fare.
+ * Tasso: interest_rate dell'anagrafica (punti percentuali). Nel piano salvato
+ * di un mutuo a tasso variabile e' il tasso corrente su tutte le rate; nella
+ * valutazione quelle non ancora fissate (ESTIMATED) si proiettano sulla curva
+ * del contratto, del suo indice o PROJECTION di ac_dc_bcy_link, come per gli
+ * swap. dealValuation resta sul piano salvato (costo ammortizzato).
  *
  * Sconto: curva indicata, altrimenti la curva DISCOUNT di ac_dc_bcy_link per
  * (asset class, valuta), altrimenti un tasso piatto indicato; piu' lo spread
@@ -62,13 +69,19 @@ public class LoanCalculator {
      * preammortamento, tipo di piano.
      */
     public List<CashFlow> generateSchedule(LoanMasterData lmd, HolidayCalendar calendar) {
+        return scheduleBuilder.cashFlows(lmd.getPrincipalAmount(), lmd.getInterestRate() / 100., lmd.getAmortizationSchedule(),
+                periods(lmd, calendar), lmd.getFrequency(), lmd.getPreAmortizationPeriods(), lmd.getDaycount());
+    }
+
+    /**
+     * Periodi del piano, che non dipendono dal tasso.
+     */
+    public List<PaymentPeriod> periods(LoanMasterData lmd, HolidayCalendar calendar) {
         Objects.requireNonNull(lmd, "lmd");
         RollConvention roll = lmd.getRollConvention() != null ? lmd.getRollConvention() : RollConvention.UNADJUSTED;
-        List<PaymentPeriod> periods = scheduleBuilder.periods(
+        return scheduleBuilder.periods(
                 lmd.getIssueDate().toLocalDate(), lmd.getFirstPaymentLocalDate(), lmd.getMaturityDate().toLocalDate(),
                 lmd.getFrequency(), BusinessDayConvention.fromId(roll.getId()), lmd.getDaycount(), calendar);
-        return scheduleBuilder.cashFlows(lmd.getPrincipalAmount(), lmd.getInterestRate() / 100., lmd.getAmortizationSchedule(),
-                periods, lmd.getFrequency(), lmd.getPreAmortizationPeriods(), lmd.getDaycount());
     }
 
     /**
@@ -86,6 +99,20 @@ public class LoanCalculator {
             items.add(item);
         }
         return items;
+    }
+
+    /**
+     * Rate di un piano generato con lo stato delle righe corrispondenti, nello
+     * stesso ordine: dice quali sono da proiettare.
+     */
+    public static List<CashFlow> withStatus(List<CashFlow> flows, List<CashFlowItem> items) {
+        List<CashFlow> result = new ArrayList<>();
+        for (int k = 0; k < flows.size(); k++) {
+            CashFlow cf = flows.get(k);
+            result.add(new CashFlow(cf.accrualStart(), cf.accrualEnd(), cf.paymentDate(), cf.principal(), cf.interest(),
+                    cf.outstandingBalance(), items.get(k).getCashFlowStatus()));
+        }
+        return result;
     }
 
     /**
@@ -129,7 +156,24 @@ public class LoanCalculator {
             throw new IllegalArgumentException("Missing discount curve (discountCurve) or rate (discountRate) and no "
                     + "DISCOUNT curve configured for " + lmd.getAssetClass().getCode() + "/" + lmd.getCurrency().getIsoCode());
         }
-        return loanInput(lmd, flows, valuationDate, curve, rate, creditSpread == null ? 0. : creditSpread);
+        LoanInput input = loanInput(lmd, flows, valuationDate, curve, rate, creditSpread == null ? 0. : creditSpread);
+        if (!(Hibernate.unproxy(lmd) instanceof FltLoanMasterData flt)) {
+            return input;
+        }
+        FloatingRateTerms terms = flt.getFloatingTerms();
+        // curva senza spread di credito: serve solo a leggere i tassi a termine dell'indice
+        String projection = projectionCurveCode(flt);
+        return input.projectedOn(new FloatingCouponProjector.Terms(terms.getSpread(), terms.getFloor(), terms.getCap(),
+                terms.indexMonths(), terms.getFixingLagDays() == null ? 0 : terms.getFixingLagDays(), lmd.getDaycount(),
+                lmd.getFrequency()),
+                checkDate(projection, marketDataService.getYieldCurve(projection), valuationDate),
+                lmd.getAmortizationSchedule() == AmortizationSchedule.SAS);
+    }
+
+    private String projectionCurveCode(FltLoanMasterData lmd) {
+        return acDcBcyLinkDAO.findProjectionCurveCode(lmd.getFloatingTerms(), lmd.getAssetClass().getIdAssetClass(),
+                lmd.getCurrency().getIdCurrency()).orElseThrow(() -> new IllegalArgumentException(
+                "No PROJECTION curve configured for " + lmd.getAssetClass().getCode() + "/" + lmd.getCurrency().getIsoCode()));
     }
 
     public LoanResult valuation(LoanInput input) {
@@ -201,6 +245,15 @@ public class LoanCalculator {
     }
 
     /**
+     * Debito residuo a cui corrisponde la quantita' in posizione: il giorno di
+     * una rata il rimborso la riduce solo alla chiusura, che segna la rata PAID.
+     */
+    public static double outstandingInPosition(LoanMasterData lmd) {
+        return lmd.getPrincipalAmount() - lmd.getCashFlows().stream()
+                .filter(item -> item.getCashFlowStatus() == CashFlowStatus.PAID).mapToDouble(CashFlowItem::getAmount).sum();
+    }
+
+    /**
      * Debito residuo prima della rata che scade in date.
      */
     public static double outstandingBefore(LoanMasterData lmd, LocalDate date) {
@@ -250,6 +303,7 @@ public class LoanCalculator {
         response.valuationDate = date;
         response.discountSource = input.discountCurve() != null
                 ? (blank(discountCurveCode) ? linkedCurveCode(lmd) : discountCurveCode) : "flat " + input.discountRate();
+        response.projectionCurve = Hibernate.unproxy(lmd) instanceof FltLoanMasterData flt ? projectionCurveCode(flt) : null;
         response.principal = lmd.getPrincipalAmount();
         response.annualRate = lmd.getInterestRate();
         response.installment = r.installment();
@@ -299,7 +353,10 @@ public class LoanCalculator {
     }
 
     private DiscountCurve loadCurve(String curveCode, LocalDate valuationDate) {
-        DiscountCurve curve = marketDataService.getDiscountCurve(curveCode);
+        return checkDate(curveCode, marketDataService.getDiscountCurve(curveCode), valuationDate);
+    }
+
+    private static DiscountCurve checkDate(String curveCode, DiscountCurve curve, LocalDate valuationDate) {
         if (curve == null) {
             throw new NoSuchElementException("Curve not found: " + curveCode);
         }

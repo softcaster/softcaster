@@ -16,6 +16,13 @@ public class IrsDealRequest {
     // -- termini
     public String currency = "EUR";
     public Double notional;
+    // piano del nozionale, come nei mutui: IOL = costante, SLP = italiano, SAS = francese
+    public String amortization = "IOL";
+    // gamba da cui dipende il piano (LEG_1 / LEG_2), obbligatoria se il nozionale scende:
+    // periodi e, per il francese, tasso; con una gamba variabile si ricalcola a ogni fixing
+    public String amortizationLeg;
+    // periodi iniziali a nozionale costante
+    public Integer preAmortizationPeriods;
     // vuota = data operazione + spotLag giorni lavorativi
     public LocalDate startDate;
     // vuota = partenza + tenorMonths
@@ -41,7 +48,8 @@ public class IrsDealRequest {
     public static class Leg {
 
         public String rateType;
-        // gamba fissa: tasso in punti percentuali (3.2 = 3,2%)
+        // punti percentuali (3.2 = 3,2%). Gamba variabile: tasso del periodo in corso, spread
+        // compreso; vuoto = dal fixing dell'indice
         public Double rate;
         public String frequency;
         public String daycount;
@@ -55,7 +63,5 @@ public class IrsDealRequest {
         public Integer fixingLagDays = 2;
         // curva di proiezione del contratto; vuota = PROJECTION di ac_dc_bcy_link
         public String projectionCurve;
-        // fixing dell'indice (senza spread, in decimale) del periodo in corso, se non e' in market_quote
-        public Double currentIndexFixing;
     }
 }

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Message } from 'primereact/message';
 import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { Tag } from 'primereact/tag';
 import { errorMessage } from '../api/client';
 import { amendIrs, bookIrs, cancelTxn, fetchIrsCashFlows, fetchSwaps, fetchTxns } from '../api/services';
-import type { FinancialTxnDto, IrsCashFlow, IrsDto } from '../api/types';
+import type { FinancialTxnDto, HedgeProposal, IrsCashFlow, IrsDto } from '../api/types';
 import { RegistrationPanel, type Registration } from '../components/RegistrationPanel';
 import { TxnTable } from '../components/TxnTable';
 import { useActions } from '../context/ActionContext';
 import { IrsCashFlows } from '../fragments/IrsResults';
 import { IrsFormTabs } from '../fragments/IrsTermsForm';
-import { irsFormFromDto, irsRequest, newIrsForm } from '../model/irsForm';
+import { irsFormFromDto, irsFormFromRequest, irsRequest, newIrsForm } from '../model/irsForm';
 import { isEditableTxn, registrationFromTxn } from '../model/txn';
 
 const NEW_REGISTRATION: Registration = { side: 'BUY', counterpartyId: null, positionMdId: null, tradeDate: null };
@@ -21,7 +22,11 @@ const NEW_REGISTRATION: Registration = { side: 'BUY', counterpartyId: null, posi
  */
 const IrsTradeView = () => {
     const { setAction, showToast } = useActions();
-    const [form, setForm] = useState(() => newIrsForm());
+    const proposal = (useLocation().state as { proposal?: HedgeProposal } | null)?.proposal;
+    const navigate = useNavigate();
+    const [form, setForm] = useState(() => (proposal ? irsFormFromRequest(proposal.swap) : newIrsForm()));
+    // cosa controllare dei termini proposti da Hedge Groups, finche' il contratto e' nuovo
+    const [notes, setNotes] = useState(proposal?.notes ?? []);
     const [registration, setRegistration] = useState<Registration>(NEW_REGISTRATION);
     const [swaps, setSwaps] = useState<IrsDto[]>([]);
     const [txns, setTxns] = useState<FinancialTxnDto[]>([]);
@@ -65,6 +70,13 @@ const IrsTradeView = () => {
     }, [load]);
 
     useEffect(() => {
+        if (proposal) {
+            // usata: ricaricando la pagina il form riparte vuoto
+            navigate('.', { replace: true, state: null });
+        }
+    }, [proposal, navigate]);
+
+    useEffect(() => {
         // caricamento iniziale di anagrafiche e transazioni dal server
         // eslint-disable-next-line react-hooks/set-state-in-effect
         refresh();
@@ -75,6 +87,7 @@ const IrsTradeView = () => {
         setForm(newIrsForm());
         setRegistration(NEW_REGISTRATION);
         setCashFlows(null);
+        setNotes([]);
         setError(null);
         setTab('terms');
     };
@@ -120,6 +133,7 @@ const IrsTradeView = () => {
             return;
         }
         setSelectedTxn(txn);
+        setNotes([]);
         setRegistration(registrationFromTxn(txn));
         const dto = swaps.find((s) => s.code === txn.masterDataCode);
         if (dto) {
@@ -154,6 +168,14 @@ const IrsTradeView = () => {
                             : <Tag value="New contract" severity="success" />}
                     </div>
                     {error && <Message severity="error" text={error} className="w-full mb-2" />}
+                    {notes.length > 0 && (
+                        <Message severity="info" className="w-full mb-2 justify-content-start" content={(
+                            <div>
+                                <div className="font-semibold">Swap proposed by Hedge Groups: check the terms, complete Booking and save</div>
+                                {notes.map((n) => <div key={n}>{n}</div>)}
+                            </div>
+                        )} />
+                    )}
                     <IrsFormTabs value={form} onChange={setForm} readOnly={!editable} pricing={false} tab={tab} onTabChange={setTab}
                         booking={<RegistrationPanel value={registration} onChange={setRegistration} readOnly={!editable}
                             sideHint="BUY = the bank pays leg 1 and receives leg 2" />}

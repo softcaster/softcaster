@@ -20,6 +20,10 @@ export const LoanResults = ({ result, rows = 12 }: { result: LoanPricingResponse
             { label: 'Total interest', value: fmt(result.totalInterest) },
             { label: 'Total fees', value: fmt(result.totalFees) },
             { label: 'Discounting', value: result.discountSource },
+            ...(result.projectionCurve ? [{
+                label: 'Projection', value: result.projectionCurve,
+                hint: 'Curve used to estimate the installments not fixed yet; the schedule stays at the current rate',
+            }] : []),
         ]} />
         <DataTable value={result.schedule} paginator rows={rows} size="small" stripedRows className="mt-3"
             header={`Installment schedule (${result.schedule.length})`}>

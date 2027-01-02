@@ -9,7 +9,7 @@ import type { TreeExpandedKeysType } from 'primereact/tree';
 import {
     CmdAccumulatorPricingView, CmdAccumulatorView, CmdOptionPricingView, CmdOptionView, ContractsView,
     FxAccumulatorPricingView, FxAccumulatorView, FxOptionPricingView, FxOptionView,
-    HomeView, IrsPricingView, IrsView, LoanFixedView, LoanFloatingView, LoanPricingView, navigationNodes,
+    HedgeGroupsView, HomeView, IrsPricingView, IrsView, LoanFixedView, LoanFloatingView, LoanPricingView, navigationNodes,
 } from './config/navigation.config';
 import { ActionProvider, useActions } from './context/ActionContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -147,6 +147,7 @@ const MainLayout = () => {
                             <Route path="/fx-option-p" element={<FxOptionPricingView />} />
                             <Route path="/cmd-option-p" element={<CmdOptionPricingView />} />
                             <Route path="/contracts" element={<ContractsView />} />
+                            <Route path="/hedge-groups" element={<HedgeGroupsView />} />
                             <Route path="*" element={<div className="p-4">404 - Not Found</div>} />
                         </Routes>
                     </Suspense>

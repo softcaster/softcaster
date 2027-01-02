@@ -5,7 +5,6 @@
 package org.softcaster.easy_pricer_acct.services;
 
 import java.io.File;
-import java.time.LocalDate;
 import javax.script.Bindings;
 import javax.script.CompiledScript;
 import javax.script.ScriptEngine;
@@ -116,8 +115,7 @@ public class CouponAccountingEventService extends BaseAccountingEventService {
     
     @Override
     protected void completeJournalEntries(JournalEntries entry, AccountingContext ctx) {
-        LocalDate businnesDate = ctx.getEvent().getCreatedAt().toLocalDate();
-        entry.setBusinessDate(java.sql.Date.valueOf(businnesDate));
+        entry.setBusinessDate(java.sql.Date.valueOf(officialDate()));
         entry.setDescription("Coupon");
         entry.setReference("detail: " + ctx.getEvent().getPositionDetail());
     }   
